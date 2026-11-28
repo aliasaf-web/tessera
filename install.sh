@@ -182,6 +182,18 @@ chmod 755 "$PKGDIR" # apt reads the packages as its own user
 PACKAGES="$PKGDIR/tessera-build-deps.deb $PKGDIR/tessera-desktop.deb"
 
 # The login screen starts after the restart, not in the middle of installing.
+# The mask is put back on every way out of the script, including Ctrl-C and a
+# failed apt run: a mask left behind would leave the computer with no login
+# screen the next time it starts.
+GREETD_MASKED=no
+unmask_greetd() {
+	if [ "$GREETD_MASKED" = "yes" ]; then
+		GREETD_MASKED=no
+		sudo systemctl unmask --runtime greetd.service >/dev/null 2>&1 || true
+	fi
+}
+trap unmask_greetd EXIT HUP INT TERM
+GREETD_MASKED=yes
 sudo systemctl mask --runtime greetd.service >/dev/null 2>&1 || true
 if [ "$MODE" = "install" ] || installed tessera-desktop; then
 	# shellcheck disable=SC2086
@@ -192,7 +204,7 @@ else
 	# shellcheck disable=SC2086
 	sudo apt-get install -y --no-install-recommends $PACKAGES
 fi
-sudo systemctl unmask --runtime greetd.service >/dev/null 2>&1 || true
+unmask_greetd
 rm -rf "$PKGDIR"
 
 # ---------------------------------------------------------- login screen
