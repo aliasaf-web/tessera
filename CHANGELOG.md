@@ -10,6 +10,10 @@ git history (`git log --oneline`).
 
 ## Unreleased
 
+Nothing yet.
+
+## 1.7.14 (28 November 2026)
+
 A full audit of the desktop, and the fixes it asked for.
 
 ### Security
