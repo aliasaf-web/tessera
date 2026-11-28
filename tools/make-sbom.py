@@ -55,10 +55,6 @@ def git(*args):
         return ""
 
 
-def git_commit():
-    return git("rev-parse", "HEAD")
-
-
 def control_fields(text):
     """"Depends: a, b,\n c" into ["a", "b", "c"], keeping the order."""
     fields = {}
@@ -105,10 +101,17 @@ def apt_packages():
 
 
 def created_time():
-    """The commit's own date, so that regenerating the file on the same commit
-    gives byte-identical output and a diff means the dependencies changed.
+    """The date of the commit that last changed VERSION.
+
+    Deliberately not "the commit this file is being written at": the file is
+    generated before it is committed, so the hash would be wrong the moment it
+    landed, and regenerating it on every commit would fill the history with
+    noise. Tying it to the version means the file changes when the version does
+    - which is the moment a person should regenerate it anyway - and a diff
+    otherwise means a dependency really did change.
+
     Without git (a tarball), the time now is the best that can be done."""
-    stamp = git("log", "-1", "--format=%cI")
+    stamp = git("log", "-1", "--format=%cI", "--", "VERSION")
     if stamp:
         try:
             moment = datetime.datetime.fromisoformat(stamp)
@@ -147,18 +150,14 @@ def main():
             "source": "compositor/meson.build",
         })
 
-    commit = git_commit()
-    locator = "git+https://github.com/aliasaf-web/tessera"
-    if commit:
-        locator += f"@{commit}"
-
     document = {
         "spdxVersion": "SPDX-2.3",
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
         "name": f"tessera-{version}",
-        "documentNamespace":
-            f"https://github.com/aliasaf-web/tessera/sbom/{version}-{commit or 'unknown'}",
+        # One namespace per version, and nothing else in it: a hash here would
+        # make the file stale as soon as it was committed.
+        "documentNamespace": f"https://github.com/aliasaf-web/tessera/sbom/{version}",
         "creationInfo": {
             "created": created_time(),
             "creators": ["Tool: tools/make-sbom.py"],
@@ -173,7 +172,7 @@ def main():
             "externalRefs": [{
                 "referenceCategory": "OTHER",
                 "referenceType": "vcs",
-                "referenceLocator": locator,
+                "referenceLocator": "git+https://github.com/aliasaf-web/tessera",
             }],
         }],
         # Not part of SPDX's own vocabulary: this is what the installer asks apt

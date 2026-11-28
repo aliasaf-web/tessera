@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "tessera-1.7.13",
-  "documentNamespace": "https://github.com/aliasaf-web/tessera/sbom/1.7.13-5653b44d6c07464de93dd6f01ca411c7dfda1849",
+  "documentNamespace": "https://github.com/aliasaf-web/tessera/sbom/1.7.13",
   "creationInfo": {
     "created": "2026-11-27T13:39:46Z",
     "creators": [
@@ -22,7 +22,7 @@
         {
           "referenceCategory": "OTHER",
           "referenceType": "vcs",
-          "referenceLocator": "git+https://github.com/aliasaf-web/tessera@5653b44d6c07464de93dd6f01ca411c7dfda1849"
+          "referenceLocator": "git+https://github.com/aliasaf-web/tessera"
         }
       ]
     }
