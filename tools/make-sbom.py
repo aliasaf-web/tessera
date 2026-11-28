@@ -13,6 +13,13 @@ cannot quietly disagree with what the installer installs.
 What it is for: when a library gets a security advisory, "are we affected?" is a
 question about a list. Having the list in the repository, and regenerating it
 in CI, means the answer does not depend on anyone remembering.
+
+Versions are deliberately not in it. A version is the machine's answer, and it
+changes with every `apt upgrade`; a file generated on one computer would then
+disagree with the same file generated on another, and the check that keeps the
+list current would fail for that reason instead of for a real change. The
+package name is what an advisory names; `dpkg-query -W <name>` on the machine
+that matters is what says which version is installed.
 """
 
 import argparse
@@ -122,15 +129,6 @@ def created_time():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def pkg_config_version(name):
-    try:
-        done = subprocess.run(["pkg-config", "--modversion", name],
-                              capture_output=True, text=True, check=True)
-        return done.stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return ""
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--stdout", action="store_true",
@@ -142,12 +140,11 @@ def main():
     version = version_file()
     packages = apt_packages()
     components = []
-    for name, debian_name in C_DEPENDENCIES:
-        library_version = pkg_config_version(name)
+    for _pkg_config_name, debian_name in C_DEPENDENCIES:
         components.append({
             "name": debian_name,
             "relationship": "linked",
-            "version": library_version,
+            "version": "",  # see the note at the top: versions are the machine's
             "source": "compositor/meson.build",
         })
 
