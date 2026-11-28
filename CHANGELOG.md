@@ -12,6 +12,21 @@ git history (`git log --oneline`).
 
 Nothing yet.
 
+## 1.7.16 (28 November 2026)
+
+### Changed
+
+- Rebuilds are cached. The package that brings the build tools now includes
+  `ccache`, so compiling the window manager a second time reuses the files the
+  first build produced instead of compiling all of them again. That is the wait
+  between clicking Update and using the new version: a fresh clone, a build
+  folder that had to be thrown away, or coming back to a branch you built
+  before all become mostly reading files back. The installer says which case it
+  is in, so the speed-up is visible rather than assumed.
+- A build folder made before `ccache` was installed is reconfigured to use it;
+  before, Meson had already decided, so installing the cache made no difference
+  to an existing install.
+
 ## 1.7.15 (28 November 2026)
 
 ### Fixed

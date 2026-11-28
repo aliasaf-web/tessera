@@ -263,6 +263,25 @@ fi
 
 say "Building the Tessera window manager"
 BUILDDIR="$SRC/compositor/build"
+# ccache hands back compiled files instead of compiling them again. Two things
+# here throw the build folder away - a checkout that has none, and a build that
+# failed and is retried from nothing - and each of those is a full compile,
+# which is minutes on a small laptop and the whole wait between clicking Update
+# and using the new version. Meson uses ccache by itself when it is on the PATH
+# and CCACHE_DISABLE is not set, so all this has to do is know which case we
+# are in and say it, rather than promise a speed that isn't happening.
+CCACHE=no
+if [ -z "${CCACHE_DISABLE:-}" ] && command -v ccache >/dev/null 2>&1; then
+	CCACHE=yes
+fi
+if [ "$CCACHE" = yes ]; then
+	echo "ccache is installed: a rebuild reuses what the last one compiled."
+elif [ -n "${CCACHE_DISABLE:-}" ]; then
+	echo "ccache is switched off (CCACHE_DISABLE): this build starts from scratch."
+else
+	echo "ccache is not installed: this build starts from scratch. 'sudo apt"
+	echo "install ccache' makes every later build much quicker."
+fi
 fresh_build() {
 	rm -rf "$BUILDDIR"
 	meson setup "$BUILDDIR" "$SRC/compositor" --prefix="$PREFIX" --buildtype=release
@@ -270,6 +289,13 @@ fresh_build() {
 }
 # An update only rebuilds what changed; a full build is the fallback.
 if [ "$MODE" = "update" ] && [ -f "$BUILDDIR/build.ninja" ]; then
+	# Meson decides about ccache once, when the build folder is created, so a
+	# folder made before ccache was installed keeps compiling every file. Ask
+	# it to look again; if that fails the build still works, it just doesn't
+	# get quicker, which is why this is allowed to fail.
+	if [ "$CCACHE" = yes ] && ! grep -q ccache "$BUILDDIR/build.ninja"; then
+		meson setup --reconfigure "$BUILDDIR" >/dev/null 2>&1 || true
+	fi
 	ninja -C "$BUILDDIR" || fresh_build
 else
 	fresh_build

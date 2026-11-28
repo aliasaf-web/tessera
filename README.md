@@ -336,7 +336,12 @@ greetd (login screen), NetworkManager (Wi-Fi), PipeWire (sound), BlueZ
 Xwayland for older X11 apps.
 
 What it installs is listed in two small packages that the installer makes:
-`tessera-desktop` and `tessera-build-deps` (see `data/packages`). Apps that
+`tessera-desktop` and `tessera-build-deps` (see `data/packages`). That second
+one is why updates compile on your own machine, and it includes `ccache`, so a
+rebuild reuses what the previous one compiled instead of starting from nothing
+- the difference between a couple of minutes and twenty on a small laptop. The
+cache lives in `~/.cache/ccache` (a few hundred MB); `ccache -C` empties it if
+the disk matters more than the speed. Apps that
 come with Tessera are "recommended", so you can remove any of them with
 `sudo apt remove NAME` and updates will leave it removed.
 

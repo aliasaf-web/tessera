@@ -2,10 +2,10 @@
   "spdxVersion": "SPDX-2.3",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "name": "tessera-1.7.15",
-  "documentNamespace": "https://github.com/aliasaf-web/tessera/sbom/1.7.15",
+  "name": "tessera-1.7.16",
+  "documentNamespace": "https://github.com/aliasaf-web/tessera/sbom/1.7.16",
   "creationInfo": {
-    "created": "2026-11-28T17:20:43Z",
+    "created": "2026-11-28T17:51:15Z",
     "creators": [
       "Tool: tools/make-sbom.py"
     ]
@@ -14,7 +14,7 @@
     {
       "name": "tessera",
       "SPDXID": "SPDXRef-Package-tessera",
-      "versionInfo": "1.7.15",
+      "versionInfo": "1.7.16",
       "downloadLocation": "https://github.com/aliasaf-web/tessera",
       "licenseConcluded": "MIT",
       "filesAnalyzed": false,
@@ -36,6 +36,12 @@
     },
     {
       "name": "build-essential",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "ccache",
       "version": "",
       "relationship": "depends",
       "source": "data/packages/tessera-build-deps.control"
