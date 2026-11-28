@@ -18,8 +18,13 @@ sudo apt install build-essential meson ninja-build pkg-config libwlroots-0.18-de
   libcairo2-dev libpango1.0-dev libdrm-dev libsystemd-dev libpam0g-dev \
   libxcb1-dev libxcb-icccm4-dev libxcb-ewmh-dev python3 python3-gi \
   gir1.2-gtk-4.0 gir1.2-gtk4layershell-1.0 gir1.2-adw-1 gir1.2-gdkpixbuf-2.0 \
-  flake8 shellcheck cppcheck
+  flake8 shellcheck cppcheck ccache
 ```
+
+ccache is optional here and automatic when present: Meson uses it if it is on
+the PATH, so a rebuild after switching branches, or after a `rm -rf build`,
+does not compile everything again. `CCACHE_DISABLE=1` turns it off for a build
+that needs to be timed honestly.
 
 ## The checks, and how to run them
 

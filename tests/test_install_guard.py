@@ -11,6 +11,7 @@ The block is lifted out of `install.sh` and run on its own, so the words that
 are tested are the words that ship. It needs only /bin/sh.
 """
 
+import os
 import pathlib
 import subprocess
 import tempfile
@@ -186,6 +187,175 @@ class Trust(unittest.TestCase):
                 code, out = self.install(installed=installed, update=update)
                 self.assertEqual(code, 0, out)
                 self.assertNotIn("nothing here will change", out, out)
+
+
+# ---------------------------------------------------------------- ccache
+#
+# A rebuild that starts from nothing is the wait between clicking Update and
+# getting the new version, and on a small laptop it is a long one. ccache is
+# what makes the second rebuild cheap, and it is used by Meson without being
+# asked - so the only things worth testing are whether the installer knows when
+# it is there, whether it says so truthfully, and whether a build folder made
+# before ccache was installed gets told to look again.
+
+DETECT_START = "CCACHE=no\n"
+DETECT_END = "fresh_build() {"
+BUILD_END = 'sudo install -Dm 755'
+
+
+def block(start, end):
+    """The shipped text between two markers, so the test runs what ships."""
+    text = INSTALL_SH.read_text(encoding="utf-8")
+    begin = text.index(start)
+    return text[begin:text.index(end, begin)]
+
+
+class CcacheIsSeen(unittest.TestCase):
+    """What the installer says about the cache, in each of the three cases."""
+
+    def setUp(self):
+        self.base = tempfile.TemporaryDirectory(prefix="tessera-ccache-test-")
+        self.dir = pathlib.Path(self.base.name)
+        self.folder = self.dir / "tessera"
+        self.folder.mkdir()
+        self.bin = self.dir / "bin"
+        self.bin.mkdir()
+        self.harness = self.dir / "harness.sh"
+        self.harness.write_text(
+            "#!/bin/sh\nset -eu\nMODE=install\nSRC=\"$1\"\nPREFIX=/usr/local\n"
+            + block(DETECT_START, DETECT_END)
+            + "printf 'CCACHE=%s\\n' \"$CCACHE\"\n",
+            encoding="utf-8")
+
+    def tearDown(self):
+        self.base.cleanup()
+
+    def fake_ccache(self):
+        """A stand-in that is only ever asked whether it is on the PATH."""
+        path = self.bin / "ccache"
+        path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        path.chmod(0o755)
+
+    def run_it(self, path, **env):
+        done = subprocess.run(["/bin/sh", str(self.harness), str(self.folder)],
+                              capture_output=True, text=True,
+                              env=dict(os.environ, PATH=path, **env))
+        return done.returncode, done.stdout + done.stderr
+
+    def test_ccache_on_the_path_is_used_and_said_so(self):
+        self.fake_ccache()
+        code, out = self.run_it(f"{self.bin}:/usr/bin:/bin")
+        self.assertEqual(code, 0, out)
+        self.assertIn("CCACHE=yes", out)
+        self.assertIn("a rebuild reuses what the last one compiled", out)
+
+    def test_without_ccache_the_installer_says_how_to_get_it(self):
+        """A first install on a machine where the package did not arrive: the
+        build still works, and the person is told what would make it quicker
+        rather than being left with a slow rebuild and no explanation."""
+        code, out = self.run_it(str(self.bin))
+        self.assertEqual(code, 0, out)
+        self.assertIn("CCACHE=no", out)
+        self.assertIn("starts from scratch", out)
+        self.assertIn("apt", out)
+        self.assertIn("ccache", out)
+
+    def test_switched_off_is_not_the_same_as_not_installed(self):
+        """CCACHE_DISABLE is ccache's own way of being turned off, and saying
+        "not installed" then would send someone installing what they have."""
+        self.fake_ccache()
+        code, out = self.run_it(f"{self.bin}:/usr/bin:/bin", CCACHE_DISABLE="1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("CCACHE=no", out)
+        self.assertIn("CCACHE_DISABLE", out)
+        self.assertNotIn("not installed", out)
+
+    def test_the_build_tools_install_it_so_nobody_has_to_know(self):
+        """The package the installer puts on the machine is where ccache should
+        come from: expecting people to know about it is how a speed-up goes
+        unnoticed for months."""
+        control = ROOT / "data" / "packages" / "tessera-build-deps.control"
+        depends = control.read_text(encoding="utf-8").split("Description:")[0]
+        self.assertIn("ccache", depends)
+
+
+class BuildFolder(unittest.TestCase):
+    """The build step, run against stand-in meson and ninja that record what
+    they were asked to do. No compiler, no wlroots, no build."""
+
+    def setUp(self):
+        self.base = tempfile.TemporaryDirectory(prefix="tessera-build-test-")
+        self.dir = pathlib.Path(self.base.name)
+        self.folder = self.dir / "tessera"
+        (self.folder / "compositor").mkdir(parents=True)
+        self.build = self.folder / "compositor" / "build"
+        self.log = self.dir / "calls.log"
+        self.bin = self.dir / "bin"
+        self.bin.mkdir()
+        for name in ("meson", "ninja"):
+            stub = self.bin / name
+            stub.write_text(
+                f'#!/bin/sh\nprintf "{name} %s\\n" "$*" >>"$CALLS"\nexit 0\n',
+                encoding="utf-8")
+            stub.chmod(0o755)
+        self.harness = self.dir / "harness.sh"
+        self.harness.write_text(
+            "#!/bin/sh\nset -eu\nMODE=\"${MODE:-update}\"\nSRC=\"$1\"\n"
+            "PREFIX=/usr/local\nBUILDDIR=\"$SRC/compositor/build\"\n"
+            "CCACHE=\"${CCACHE:-no}\"\n"
+            + block(DETECT_END, BUILD_END),
+            encoding="utf-8")
+
+    def tearDown(self):
+        self.base.cleanup()
+
+    def existing_build(self, ninja_text):
+        self.build.mkdir(parents=True, exist_ok=True)
+        (self.build / "build.ninja").write_text(ninja_text, encoding="utf-8")
+
+    def run_it(self, ccache="no", mode="update"):
+        self.log.write_text("", encoding="utf-8")
+        done = subprocess.run(["/bin/sh", str(self.harness), str(self.folder)],
+                              capture_output=True, text=True,
+                              env=dict(os.environ, PATH=f"{self.bin}:/usr/bin:/bin",
+                                       CALLS=str(self.log), CCACHE=ccache, MODE=mode))
+        return done.returncode, self.log.read_text(encoding="utf-8"), done.stdout
+
+    def test_a_folder_made_before_ccache_is_told_to_look_again(self):
+        """Meson decides once, when the folder is made. Without this, someone
+        who has been using Tessera for months would install ccache and see no
+        difference at all."""
+        self.existing_build("rule cc\n  command = cc -o $out -c $in\n")
+        code, calls, out = self.run_it(ccache="yes")
+        self.assertEqual(code, 0, out)
+        lines = calls.strip().splitlines()
+        self.assertTrue(lines[0].startswith("meson setup --reconfigure "), calls)
+        self.assertIn(str(self.build), lines[0], calls)
+        self.assertTrue(lines[1].startswith("ninja -C "), calls)
+
+    def test_a_folder_that_already_uses_ccache_is_left_alone(self):
+        self.existing_build("rule cc\n  command = /usr/bin/ccache cc -o $out -c $in\n")
+        code, calls, out = self.run_it(ccache="yes")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("meson", calls, calls)
+        self.assertIn("ninja -C ", calls)
+
+    def test_without_ccache_nothing_is_reconfigured(self):
+        self.existing_build("rule cc\n  command = cc -o $out -c $in\n")
+        code, calls, out = self.run_it(ccache="no")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("meson", calls, calls)
+
+    def test_a_first_install_creates_the_folder_with_the_prefix(self):
+        """The install path is unchanged by any of this: no folder yet means
+        configure it for /usr/local, then build."""
+        code, calls, out = self.run_it(ccache="yes", mode="install")
+        self.assertEqual(code, 0, out)
+        lines = calls.strip().splitlines()
+        self.assertTrue(lines[0].startswith("meson setup "), calls)
+        self.assertIn("--prefix=/usr/local", lines[0])
+        self.assertIn("--buildtype=release", lines[0])
+        self.assertTrue(lines[1].startswith("ninja -C "), calls)
 
 
 if __name__ == "__main__":
