@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Writes a machine-readable list of everything Tessera is built from.
+
+    python3 tools/make-sbom.py             write sbom.json, and say what is in it
+    python3 tools/make-sbom.py --stdout    print it instead
+
+The list is SPDX 2.3 JSON, the format most tools read, with one package per
+Debian package named in data/packages and one per C library the window manager
+links against. It is generated from those files rather than kept by hand, so it
+cannot quietly disagree with what the installer installs.
+
+What it is for: when a library gets a security advisory, "are we affected?" is a
+question about a list. Having the list in the repository, and regenerating it
+in CI, means the answer does not depend on anyone remembering.
+"""
+
+import argparse
+import datetime
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+# The C libraries the window manager links against, in meson's names. The
+# version comes from pkg-config when it is installed, and is left blank
+# otherwise: a wrong version in a supply-chain document is worse than a blank.
+C_DEPENDENCIES = [
+    ("wlroots-0.18", "libwlroots-0.18-0"),
+    ("wayland-server", "libwayland-server0"),
+    ("wayland-client", "libwayland-client0"),
+    ("xkbcommon", "libxkbcommon0"),
+    ("libinput", "libinput10"),
+    ("pixman-1", "libpixman-1-0"),
+    ("cairo", "libcairo2"),
+    ("pangocairo", "libpangocairo-1.0-0"),
+    ("libdrm", "libdrm2"),
+    ("libsystemd", "libsystemd0"),
+    ("pam", "libpam0g"),
+    ("xcb", "libxcb1"),
+]
+
+
+def version_file():
+    return (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+
+
+def git(*args):
+    try:
+        return subprocess.run(["git", "-C", str(ROOT)] + list(args),
+                              capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+
+
+def git_commit():
+    return git("rev-parse", "HEAD")
+
+
+def control_fields(text):
+    """"Depends: a, b,\n c" into ["a", "b", "c"], keeping the order."""
+    fields = {}
+    key = None
+    for line in text.splitlines():
+        if line[:1] in (" ", "\t") and key is not None:
+            fields[key] += " " + line.strip()
+        elif ":" in line:
+            key, _, value = line.partition(":")
+            key = key.strip()
+            fields[key] = value.strip()
+        else:
+            key = None
+    return fields
+
+
+def split_list(value):
+    out = []
+    for item in value.split(","):
+        name = re.split(r"[\s(|]", item.strip(), maxsplit=1)[0]
+        if name:
+            out.append(name)
+    return out
+
+
+def apt_packages():
+    """Every package the installer asks apt for, with the relationship kept."""
+    packages = []
+    for path in sorted((ROOT / "data" / "packages").glob("*.control")):
+        fields = control_fields(path.read_text(encoding="utf-8"))
+        for relation in ("Depends", "Recommends"):
+            for name in split_list(fields.get(relation, "")):
+                packages.append({
+                    "name": name,
+                    # Left empty on purpose: the version is Debian's business
+                    # and changes with every update, so writing today's here
+                    # would be a document that is wrong tomorrow. `dpkg-query
+                    # -W` on the machine is the answer to "which version".
+                    "version": "",
+                    "relationship": relation.lower(),
+                    "source": f"data/packages/{path.name}",
+                })
+    return packages
+
+
+def created_time():
+    """The commit's own date, so that regenerating the file on the same commit
+    gives byte-identical output and a diff means the dependencies changed.
+    Without git (a tarball), the time now is the best that can be done."""
+    stamp = git("log", "-1", "--format=%cI")
+    if stamp:
+        try:
+            moment = datetime.datetime.fromisoformat(stamp)
+            return moment.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            pass
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def pkg_config_version(name):
+    try:
+        done = subprocess.run(["pkg-config", "--modversion", name],
+                              capture_output=True, text=True, check=True)
+        return done.stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--stdout", action="store_true",
+                        help="print the list instead of writing sbom.json")
+    parser.add_argument("--check", action="store_true",
+                        help="only say whether sbom.json is up to date")
+    args = parser.parse_args()
+
+    version = version_file()
+    packages = apt_packages()
+    components = []
+    for name, debian_name in C_DEPENDENCIES:
+        library_version = pkg_config_version(name)
+        components.append({
+            "name": debian_name,
+            "relationship": "linked",
+            "version": library_version,
+            "source": "compositor/meson.build",
+        })
+
+    commit = git_commit()
+    locator = "git+https://github.com/aliasaf-web/tessera"
+    if commit:
+        locator += f"@{commit}"
+
+    document = {
+        "spdxVersion": "SPDX-2.3",
+        "dataLicense": "CC0-1.0",
+        "SPDXID": "SPDXRef-DOCUMENT",
+        "name": f"tessera-{version}",
+        "documentNamespace":
+            f"https://github.com/aliasaf-web/tessera/sbom/{version}-{commit or 'unknown'}",
+        "creationInfo": {
+            "created": created_time(),
+            "creators": ["Tool: tools/make-sbom.py"],
+        },
+        "packages": [{
+            "name": "tessera",
+            "SPDXID": "SPDXRef-Package-tessera",
+            "versionInfo": version,
+            "downloadLocation": "https://github.com/aliasaf-web/tessera",
+            "licenseConcluded": "MIT",
+            "filesAnalyzed": False,
+            "externalRefs": [{
+                "referenceCategory": "OTHER",
+                "referenceType": "vcs",
+                "referenceLocator": locator,
+            }],
+        }],
+        # Not part of SPDX's own vocabulary: this is what the installer asks apt
+        # for, which is the list a person needs when a Debian package gets an
+        # advisory. Sorted by relationship, then name, so a diff is readable.
+        "tessera:systemDependencies": sorted(packages + components,
+                                             key=lambda p: (p["relationship"], p["name"])),
+    }
+
+    text = json.dumps(document, indent=2, sort_keys=False) + "\n"
+    if args.stdout:
+        sys.stdout.write(text)
+        return 0
+    path = ROOT / "sbom.json"
+    if args.check:
+        current = path.read_text(encoding="utf-8") if path.exists() else ""
+        if current == text:
+            print("sbom.json is up to date")
+            return 0
+        print("sbom.json is out of date: run python3 tools/make-sbom.py", file=sys.stderr)
+        return 1
+    path.write_text(text, encoding="utf-8")
+    print(f"Wrote {path.relative_to(ROOT)}: {len(document['packages'])} package, "
+          f"{len(document['tessera:systemDependencies'])} system dependencies")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

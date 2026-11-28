@@ -1,0 +1,75 @@
+# Changelog
+
+What changed in each version, newest first, in the shape
+[Keep a Changelog](https://keepachangelog.com/) uses: **Added**, **Changed**,
+**Fixed**, **Security**. The changes are the ones a person using Tessera would
+notice, or would want to know about; the commit history has the rest.
+
+Versions before this file existed are described by their release notes in the
+git history (`git log --oneline`).
+
+## Unreleased
+
+A full audit of the desktop, and the fixes it asked for.
+
+### Security
+
+- `tessera-update` now refuses to update a checkout that is not on a branch,
+  that is not following a remote branch, or that has local changes, and says
+  why instead of half-updating.
+- `TESSERA_STARTUP` is ignored when it contains shell metacharacters unless
+  `TESSERA_ALLOW_STARTUP=1` is set as well.
+- The password helper now also checks that it was started by the desktop's own
+  process (`TESSERA_PID`), on top of the executable check. It is defence in
+  depth; the real protection against guessing remains the backoff and PAM's
+  failure delay.
+- `tessera msg exec` says in its usage text that it runs a command as you, and
+  logs each command it runs, so a surprising one can be found afterwards.
+- The changes workflow now asks for read-only permission on the repository,
+  and pins the version of `ruff` it installs.
+- `SECURITY.md` documents what is defended, what is deliberate, and what is
+  accepted risk.
+
+### Added
+
+- `ARCHITECTURE.md` (how the pieces fit together), `CONTRIBUTING.md` (how to
+  change them safely), `CHANGELOG.md` (this file), and `SECURITY.md`.
+- `compositor/fuzz`: libFuzzer harnesses for the config parser, the JSON writer
+  and the text buffer builder, plus a sanitizer run over a fixed pile of junk in
+  every test run.
+- `tools/make-sbom.py` writes a machine-readable list of what the desktop
+  depends on.
+- An ARM64 build job in CI, so the desktop is known to compile on both
+  architectures Debian ships.
+- A skip summary at the end of a test run: the tests that could not run say so
+  in one place, with reasons, instead of scrolling past.
+- Tests for `uninstall.sh`'s list of installed files, for the shell's logging
+  setup, and a timing check on the control socket.
+- A short accessibility section in `README.md`.
+
+### Changed
+
+- The shell logs through Python's `logging` instead of `print()`, with
+  timestamps and levels, to stderr (the session's journal). `TESSERA_DEBUG=1`
+  or `TESSERA_LOG_LEVEL=debug` turns on the chatty level.
+- The config parser reads numbers strictly: `scale = 1.5x` is now a warning
+  and the default is kept, rather than silently becoming 1.5.
+- The end of a test run lists everything that was skipped, and why.
+- The installer puts the greetd mask back on every way out, including Ctrl-C.
+
+### Fixed
+
+- The power-key inhibitor's file descriptor is now kept in the server struct
+  and closed on exit, instead of being duplicated and forgotten.
+- The wallpaper surface is refused (and a plain colour used) for screens that
+  would ask Cairo for an absurdly large surface.
+- Two screenshots in the same second no longer overwrite each other.
+- `~/.config/gtk-3.0/settings.ini` is written atomically, like every other
+  file the shell touches.
+- A second Wi-Fi connection attempt no longer replaces the first one's waiter:
+  every attempt gets an answer, so the panel cannot sit at "Connecting…".
+- A keyboard config line with leading spaces is read like the main config file.
+
+## 1.7.13
+
+The version this changelog starts at. See `git log` for what came before.

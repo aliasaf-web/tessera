@@ -10,7 +10,7 @@ The window manager has to be built first (the checks workflow builds it in the
 step before these tests run):
 
     meson setup build compositor && ninja -C build
-    python3 -m unittest discover -s tests
+    python3 -m unittest discover -s tests -t .
 
 Each class starts its own desktop, in an empty folder of its own, with a config
 that turns the idle lock, the screen blanking and the workspace animation off -
@@ -342,6 +342,88 @@ class Desktop(DesktopMixin, unittest.TestCase):
                 self.fail("no state line came through after the change")
         finally:
             client.close()
+
+
+class Speed(DesktopMixin, unittest.TestCase):
+    """The socket answers quickly, and keeps answering.
+
+    Nothing here is a benchmark: a CI machine is a shared container on the
+    other side of an ocean, and a threshold that fits one machine is a test
+    that fails on another for no reason. What this does catch is the shape of
+    a bad change: an answer that is built by re-reading the whole config, a
+    reply that is only flushed when the event loop next wakes, or a wait that
+    turned the socket into one-request-at-a-time with a sleep in it. Those
+    make the bar stutter, and they are visible as a factor of ten, not a
+    percentage.
+    """
+
+    # 100 questions is more than a state line change produces in a second, and
+    # a second is already slower than a person can see.
+    REQUESTS = 100
+    BUDGET = 5.0  # seconds, for all of them: 50 ms each, on a very slow day
+
+    def test_the_socket_keeps_up(self):
+        sock = self.client()
+        self.addCleanup(sock.close)
+        answers = []
+        started = time.monotonic()
+        for _ in range(self.REQUESTS):
+            sock.sendall(b"version\n")
+            data = b""
+            while not data.endswith(b"\n"):
+                piece = sock.recv(4096)
+                if not piece:
+                    self.fail(f"the desktop closed the socket after {len(answers)} answers\n"
+                              f"{self.output()}")
+                data += piece
+            answers.append(data)
+        elapsed = time.monotonic() - started
+        self.assertEqual(len(answers), self.REQUESTS)
+        for answer in answers:
+            self.assertEqual(json.loads(answer).get("version"), version())
+        self.assertLess(elapsed, self.BUDGET,
+                        f"{self.REQUESTS} answers took {elapsed:.2f}s "
+                        f"({elapsed / self.REQUESTS * 1000:.1f} ms each)\n{self.output()}")
+
+    def test_a_subscriber_does_not_block_the_socket(self):
+        """The bar watches one socket for events and opens another for each
+        question it asks. A desktop that answered one connection at a time, or
+        that only flushed a reply when the loop next woke, would leave the bar
+        showing yesterday's workspace."""
+        listener = self.client()
+        self.addCleanup(listener.close)
+        listener.sendall(b"subscribe\n")
+        first = json.loads(listener.recv(4096))
+        # The first thing a subscriber gets is where the desktop stands, so the
+        # bar has something to draw before anything happens.
+        self.assertEqual(first.get("event"), "state")
+        before = first.get("workspace")
+
+        # A question on another socket, while the subscriber is still open.
+        self.assertEqual(self.ask("version").get("version"), version())
+        self.ask("workspace", "next")
+
+        # And the change reaches the subscriber, without anyone asking twice.
+        listener.settimeout(10)
+        seen = []
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            try:
+                chunk = listener.recv(4096)
+            except socket.timeout:
+                break
+            if not chunk:
+                break
+            for line in chunk.decode(errors="replace").splitlines():
+                try:
+                    seen.append(json.loads(line))
+                except ValueError:
+                    continue
+            if any(event.get("workspace") not in (None, before) for event in seen):
+                break
+        self.assertTrue(any(event.get("workspace") not in (None, before) for event in seen),
+                        f"no event followed the workspace change; the subscriber saw {seen}\n"
+                        f"{self.output()}")
 
 
 class ManyScreens(DesktopMixin, unittest.TestCase):

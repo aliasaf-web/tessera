@@ -1,6 +1,6 @@
 """Tests for the shell's parts that don't need a screen.
 
-    python3 -m unittest discover -s tests
+    python3 -m unittest discover -s tests -t .
 """
 
 import os

@@ -13,6 +13,12 @@ on:
   push:
   pull_request:
 
+# Nothing here writes anything back to GitHub. Saying so means a compromised
+# dependency in one of the steps cannot use the job's token to push a commit
+# or open an issue; the checkout only needs to be read.
+permissions:
+  contents: read
+
 # A push while the previous run of the same branch is still going makes the
 # older one pointless: it is cancelled so the newest result comes sooner.
 concurrency:
@@ -115,10 +121,24 @@ jobs:
       # Includes tests/test_compositor.py, which starts the window manager that
       # was just built on wlroots' headless backend and drives it over its
       # control socket; it skips itself if the build above did not happen.
+      # `-t .` imports the test modules as `tests.test_...`, which is what
+      # loads tests/__init__.py: it prints the tests that were skipped, and why,
+      # at the end of the run. Without it a run says "OK (skipped=31)" and the
+      # thirty-one things nobody checked scroll past inside the dots.
       - name: Shell tests, and the desktop over its socket
         run: |
-          python3 -m unittest discover -s tests -v 2>&1 \
+          python3 -m unittest discover -s tests -t . -v 2>&1 \
             | tee "${RUNNER_TEMP:-/tmp}/tests.log"
+
+      # The dependency list, the shortcut tables in README.md and the version
+      # are generated or checked by tools/; a change that forgets to run one of
+      # them fails here, with the command to run in the message.
+      - name: Generated files are up to date
+        run: |
+          python3 tools/update-readme.py --check 2>&1 \
+            | tee "${RUNNER_TEMP:-/tmp}/generated.log"
+          python3 tools/make-sbom.py --check 2>&1 \
+            | tee -a "${RUNNER_TEMP:-/tmp}/generated.log"
 
       - name: Python style
         run: flake8 shell tools tests 2>&1 | tee "${RUNNER_TEMP:-/tmp}/style.log"
@@ -128,10 +148,15 @@ jobs:
       # can only be true. From PyPI rather than apt, because the Debian package
       # lags by enough to disagree about which rules exist: the ones kept are in
       # ruff.toml at the top of the tree.
+      #
+      # The version is pinned, not "newest": a rule added by a ruff release
+      # would otherwise turn a pull request red on a day nobody changed any
+      # Python. Bumping this line is the moment to read what changed, and
+      # ruff.toml says which rules are kept on purpose.
       - name: Python lint
         run: |
           apt-get install -y --no-install-recommends python3-pip
-          python3 -m pip install --quiet --break-system-packages ruff
+          python3 -m pip install --quiet --break-system-packages 'ruff==0.17.6'
           ruff --version
           ruff check . 2>&1 | tee "${RUNNER_TEMP:-/tmp}/lint.log"
 
@@ -207,6 +232,49 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
           python3 -m unittest tests.test_compositor -v 2>&1 \
+            | tee "${RUNNER_TEMP:-/tmp}/tests.log"
+
+      - name: Put the failure on the check run
+        if: failure()
+        run: python3 tools/ci-annotate.py "${RUNNER_TEMP:-/tmp}"/*.log
+
+  # The same build on the other architecture Debian ships in any number. Tessera
+  # is built on the machine it runs on, so an ARM laptop (or a Raspberry Pi) is
+  # not an exotic case; it is a place where a `long` is still 64 bits but a
+  # pointer is not, and where a C file that quietly assumed otherwise would
+  # compile and then misbehave. Building it is the cheap half of that check; the
+  # tests need a desktop, their skips are handled in the job above.
+  build-arm64:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install what Tessera needs
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates \
+            build-essential meson ninja-build pkg-config libwlroots-0.18-dev \
+            libwayland-dev wayland-protocols libxkbcommon-dev libinput-dev \
+            libpixman-1-dev libcairo2-dev libpango1.0-dev libdrm-dev libsystemd-dev \
+            libpam0g-dev libxcb1-dev libxcb-icccm4-dev libxcb-ewmh-dev python3
+
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8  # v7.0.1
+
+      - name: Build the window manager (warnings are errors)
+        run: |
+          uname -m
+          meson setup build compositor -Dwerror=true 2>&1 \
+            | tee "${RUNNER_TEMP:-/tmp}/build.log"
+          ninja -C build 2>&1 | tee -a "${RUNNER_TEMP:-/tmp}/build.log"
+
+      - name: The tests that need no screen
+        run: |
+          meson test -C build --print-errorlogs 2>&1 \
+            | tee "${RUNNER_TEMP:-/tmp}/meson.log"
+          python3 -m unittest discover -s tests -t . 2>&1 \
             | tee "${RUNNER_TEMP:-/tmp}/tests.log"
 
       - name: Put the failure on the check run

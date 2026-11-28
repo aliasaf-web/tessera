@@ -1,0 +1,500 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "tessera-1.7.13",
+  "documentNamespace": "https://github.com/aliasaf-web/tessera/sbom/1.7.13-5653b44d6c07464de93dd6f01ca411c7dfda1849",
+  "creationInfo": {
+    "created": "2026-11-27T13:39:46Z",
+    "creators": [
+      "Tool: tools/make-sbom.py"
+    ]
+  },
+  "packages": [
+    {
+      "name": "tessera",
+      "SPDXID": "SPDXRef-Package-tessera",
+      "versionInfo": "1.7.13",
+      "downloadLocation": "https://github.com/aliasaf-web/tessera",
+      "licenseConcluded": "MIT",
+      "filesAnalyzed": false,
+      "externalRefs": [
+        {
+          "referenceCategory": "OTHER",
+          "referenceType": "vcs",
+          "referenceLocator": "git+https://github.com/aliasaf-web/tessera@5653b44d6c07464de93dd6f01ca411c7dfda1849"
+        }
+      ]
+    }
+  ],
+  "tessera:systemDependencies": [
+    {
+      "name": "adwaita-icon-theme",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "build-essential",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "dbus-user-session",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "dconf-gsettings-backend",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "gir1.2-adw-1",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "gir1.2-gdkpixbuf-2.0",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "gir1.2-gtk-4.0",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "gir1.2-gtk4layershell-1.0",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "git",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "greetd",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "gsettings-desktop-schemas",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "libcairo2-dev",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "libdrm-dev",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "libgtk4-layer-shell0",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "libinput-dev",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "libpam0g-dev",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "libpango1.0-dev",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "libpixman-1-dev",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "librsvg2-common",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "libsystemd-dev",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "libwayland-dev",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "libwlroots-0.18-dev",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "libxcb-ewmh-dev",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "libxcb-icccm4-dev",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "libxcb1-dev",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "libxkbcommon-dev",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "meson",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "ninja-build",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "pkg-config",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "polkitd",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "python3",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "python3-gi",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "wayland-protocols",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "xdg-desktop-portal",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "xdg-desktop-portal-gtk",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "xdg-desktop-portal-wlr",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "xdg-utils",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "libcairo2",
+      "relationship": "linked",
+      "version": "",
+      "source": "compositor/meson.build"
+    },
+    {
+      "name": "libdrm2",
+      "relationship": "linked",
+      "version": "",
+      "source": "compositor/meson.build"
+    },
+    {
+      "name": "libinput10",
+      "relationship": "linked",
+      "version": "",
+      "source": "compositor/meson.build"
+    },
+    {
+      "name": "libpam0g",
+      "relationship": "linked",
+      "version": "",
+      "source": "compositor/meson.build"
+    },
+    {
+      "name": "libpangocairo-1.0-0",
+      "relationship": "linked",
+      "version": "",
+      "source": "compositor/meson.build"
+    },
+    {
+      "name": "libpixman-1-0",
+      "relationship": "linked",
+      "version": "",
+      "source": "compositor/meson.build"
+    },
+    {
+      "name": "libsystemd0",
+      "relationship": "linked",
+      "version": "",
+      "source": "compositor/meson.build"
+    },
+    {
+      "name": "libwayland-client0",
+      "relationship": "linked",
+      "version": "",
+      "source": "compositor/meson.build"
+    },
+    {
+      "name": "libwayland-server0",
+      "relationship": "linked",
+      "version": "",
+      "source": "compositor/meson.build"
+    },
+    {
+      "name": "libwlroots-0.18-0",
+      "relationship": "linked",
+      "version": "",
+      "source": "compositor/meson.build"
+    },
+    {
+      "name": "libxcb1",
+      "relationship": "linked",
+      "version": "",
+      "source": "compositor/meson.build"
+    },
+    {
+      "name": "libxkbcommon0",
+      "relationship": "linked",
+      "version": "",
+      "source": "compositor/meson.build"
+    },
+    {
+      "name": "adw-gtk3",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "bluez",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "celluloid",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "file-roller",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "firefox-esr",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "fonts-inter",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "fonts-noto-color-emoji",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "foot",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "gnome-text-editor",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "grim",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "gvfs-backends",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "loupe",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "lxpolkit",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "network-manager",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "papirus-icon-theme",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "pavucontrol",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "pipewire-audio",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "playerctl",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "pulseaudio-utils",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "rfkill",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "slurp",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "thunar",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "thunar-archive-plugin",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "tumbler",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "upower",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "wireplumber",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "wl-clipboard",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "xdg-user-dirs",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "xwayland",
+      "version": "",
+      "relationship": "recommends",
+      "source": "data/packages/tessera-desktop.control"
+    }
+  ]
+}
