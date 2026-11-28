@@ -66,10 +66,23 @@ def send(*words):
 class EventStream:
     """Subscribes to compositor events and calls `handler(event_dict)`.
 
-    Reconnects automatically if the compositor restarts its socket."""
+    It reconnects for a while if the socket goes away - a window manager that is
+    starting up, or one that restarted - and then gives up and calls `on_lost`.
 
-    def __init__(self, handler):
+    Giving up is the point, not a detail. This used to retry every second
+    forever, so a bar whose desktop had ended stayed alive with no screen to
+    draw on and kept the application name `org.tessera.Shell` for itself. The
+    next login started a bar that found the name taken, handed its start to that
+    screenless process and left; the desktop then came up as a wallpaper with no
+    bar and no launcher, and stayed that way, because every further attempt met
+    the same ghost. One process outliving its desktop was enough to do it.
+    """
+
+    def __init__(self, handler, on_lost=None, give_up_after=20):
         self.handler = handler
+        self.on_lost = on_lost
+        self.give_up_after = give_up_after
+        self.misses = 0
         self.stream = None
         self.conn = None
         self.cancellable = None
@@ -86,6 +99,7 @@ class EventStream:
         except GLib.Error:
             GLib.timeout_add_seconds(1, self._retry)
             return
+        self.misses = 0
         out = self.conn.get_output_stream()
         out.write_all(b"subscribe\n", None)
         self.stream = Gio.DataInputStream.new(self.conn.get_input_stream())
@@ -93,6 +107,14 @@ class EventStream:
         self._read()
 
     def _retry(self):
+        if self.misses >= self.give_up_after:
+            # The desktop is not coming back: it is gone, or it never started.
+            log.warning("no answer from the desktop after %d tries; leaving with it",
+                        self.give_up_after)
+            if self.on_lost is not None:
+                self.on_lost()
+            return False
+        self.misses += 1
         self._connect()
         return False
 
@@ -108,6 +130,7 @@ class EventStream:
             self.conn = None
             GLib.timeout_add_seconds(1, self._retry)
             return
+        self.misses = 0
         line = line.strip()
         if line:
             try:
