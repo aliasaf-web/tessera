@@ -6,6 +6,8 @@ import socket
 
 from gi.repository import Gio, GLib
 
+from .log import log
+
 
 def runtime_dir():
     """The user's private folder for sockets: what XDG_RUNTIME_DIR says, or
@@ -116,5 +118,5 @@ class EventStream:
                 try:
                     self.handler(event)
                 except Exception as exc:  # keep listening even if a handler fails
-                    print(f"tessera-shell: event handler error: {exc}")
+                    log.warning("event handler error: %s", exc)
         self._read()
