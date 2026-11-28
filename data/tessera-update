@@ -15,13 +15,42 @@ fi
 cd "$src"
 if [ -d .git ]; then
 	printf '\n\033[1m==> Downloading the newest version\033[0m\n'
+	# Only ever fast-forward the branch that is already checked out and is
+	# following a remote branch. A detached checkout or a local branch with
+	# no upstream is a copy someone is working in; pulling there could mix
+	# in unreviewed work, and the answer is to stop, not to guess.
+	branch=$(git symbolic-ref --quiet --short HEAD || true)
+	if [ -z "$branch" ]; then
+		echo
+		echo "This copy of Tessera is not on a branch (it is detached), so it was"
+		echo "not updated. Nothing was changed or installed."
+		exit 1
+	fi
+	if ! git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
+		echo
+		echo "The branch \"$branch\" is not following a remote branch, so Tessera"
+		echo "cannot tell what to update to. Nothing was changed or installed."
+		echo "    cd $src && git branch -vv"
+		exit 1
+	fi
+	if ! git diff --quiet || ! git diff --cached --quiet; then
+		echo
+		echo "This folder has uncommitted changes, so it was not updated."
+		echo "Nothing was changed or installed. Have a look at what they are:"
+		echo "    cd $src && git status -sb"
+		exit 1
+	fi
 	if ! git pull --ff-only; then
 		echo
-		echo "Tessera could not be brought up to date: this folder has changes of"
-		echo "its own, or it is on another branch, so nothing was installed."
+		echo "Tessera could not be brought up to date: the download failed, or"
+		echo "the branch has a different history from the one it follows, so"
+		echo "nothing was installed."
 		echo "Have a look, and ask someone to read this with you if it is unclear:"
 		echo "    cd $src && git status -sb"
 		exit 1
 	fi
+	# Updates come over HTTPS from the project's GitHub repository, which
+	# protects the download in transit. The commit is not signed; if you
+	# want to check who made it, `git log -1 --show-signature` says so.
 fi
 exec sh ./install.sh --update

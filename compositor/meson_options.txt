@@ -1,0 +1,5 @@
+# Off by default: the fuzz harnesses need Clang and its sanitizer runtimes,
+# which a normal build has no use for. See CONTRIBUTING.md for the two lines
+# that turn them on and the way they are run.
+option('fuzz', type: 'boolean', value: false,
+       description: 'Build the libFuzzer harnesses in fuzz/')

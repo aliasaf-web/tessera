@@ -12,6 +12,8 @@ import subprocess
 
 from gi.repository import Gio, GLib
 
+from .log import log
+
 
 class Service:
     def __init__(self):
@@ -29,8 +31,8 @@ class Service:
         for callback in list(self._listeners):
             try:
                 callback()
-            except Exception as exc:
-                print(f"tessera-shell: listener error: {exc}")
+            except Exception:
+                log.exception("listener error")
 
 
 def run(args, timeout=5):
@@ -262,7 +264,7 @@ class Brightness(Service):
             self.proxy.call_sync("SetBrightness", GLib.Variant("(ssu)", ("backlight", name, value)),
                                  Gio.DBusCallFlags.NONE, 1000, None)
         except GLib.Error as exc:
-            print(f"tessera-shell: brightness: {exc.message}")
+            log.warning("brightness: %s", exc.message)
             return
         self.value = value
         self.changed()
@@ -396,7 +398,10 @@ class Network(Service):
         self._summary = None
         self._attempts = {}     # active connection path -> (state, reason, event number)
         self._event_number = 0
-        self._waiting = {}      # active connection path -> callback
+        # active connection path -> list of callbacks. A list, not one callback:
+        # a second Connect while the first is still in flight must not replace
+        # the first waiter, or that caller would never be told the outcome.
+        self._waiting = {}
         try:
             self._bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
         except GLib.Error:
@@ -605,7 +610,7 @@ class Network(Service):
             try:
                 result = conn.call_finish(res).unpack()
             except GLib.Error as exc:
-                print(f"tessera-shell: network {method}: {exc.message}")
+                log.warning("network %s: %s", method, exc.message)
                 if done:
                     done(False, exc)
                 return
@@ -755,25 +760,38 @@ class Network(Service):
             return False
 
         GLib.timeout_add_seconds(CONNECT_TIMEOUT, forget)
-        waiter = self._waiting.get(path)
-        if waiter:
+        for waiter in list(self._waiting.get(path, ())):
             waiter(state, reason)
 
     def _follow(self, active_path, done, since):
         """Waits until NetworkManager says whether the connection came up.
-        Only news numbered after `since` (when the request was made) counts."""
+        Only news numbered after `since` (when the request was made) counts.
+        Several callers may wait on the same connection at once; each is told
+        the outcome exactly once."""
         if not active_path or active_path == "/":
             done(False, "other")
             return
         timeout = None
 
+        def unregister():
+            waiters = self._waiting.get(active_path)
+            if not waiters:
+                return False
+            try:
+                waiters.remove(check)
+            except ValueError:
+                return False
+            if not waiters:
+                del self._waiting[active_path]
+            return True
+
         def check(state, reason=0):
-            if state not in (ACTIVE_ACTIVATED, ACTIVE_DEACTIVATED) or \
-                    self._waiting.get(active_path) is not check:
+            nonlocal timeout
+            if state not in (ACTIVE_ACTIVATED, ACTIVE_DEACTIVATED) or not unregister():
                 return
-            del self._waiting[active_path]
             if timeout:
                 GLib.source_remove(timeout)
+                timeout = None
             if state == ACTIVE_ACTIVATED:
                 done(True, None)
             else:
@@ -783,12 +801,11 @@ class Network(Service):
         def give_up():
             nonlocal timeout
             timeout = None
-            if self._waiting.get(active_path) is check:
-                del self._waiting[active_path]
+            if unregister():
                 done(False, "other")
             return False
 
-        self._waiting[active_path] = check
+        self._waiting.setdefault(active_path, []).append(check)
         timeout = GLib.timeout_add_seconds(CONNECT_TIMEOUT, give_up)
         state, reason, number = self._attempts.get(active_path, (0, 0, 0))
         if number > since:
@@ -947,7 +964,7 @@ class Bluetooth(Service):
                 conn.call_finish(res)
             except GLib.Error as exc:
                 ok = False
-                print(f"tessera-shell: bluetooth {method}: {exc.message}")
+                log.warning("bluetooth %s: %s", method, exc.message)
             if done:
                 done(ok)
             self._refresh_soon()
@@ -1022,7 +1039,7 @@ class Bluetooth(Service):
                                     None, None)
                 self._agent_exported = True
             except GLib.Error as exc:
-                print(f"tessera-shell: bluetooth agent: {exc.message}")
+                log.warning("bluetooth agent: %s", exc.message)
                 then()
                 return
 
@@ -1034,7 +1051,7 @@ class Bluetooth(Service):
                 if Gio.DBusError.get_remote_error(exc) == "org.bluez.Error.AlreadyExists":
                     self._agent_registered = True
                 else:
-                    print(f"tessera-shell: bluetooth agent: {exc.message}")
+                    log.warning("bluetooth agent: %s", exc.message)
             then()
 
         # It can show a code and take typed input, so keyboards and phones use
@@ -1162,7 +1179,7 @@ def logind_call(method, *args):
                       None, Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, 5000, None)
         return True
     except GLib.Error as exc:
-        print(f"tessera-shell: {method}: {exc.message}")
+        log.warning("%s: %s", method, exc.message)
         return False
 
 

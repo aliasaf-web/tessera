@@ -120,7 +120,19 @@ void wallpaper_output(struct ts_output *output) {
 		return;
 	}
 	double scale = output->wlr_output->scale;
+	/* Refuse a surface no screen needs: an 8K screen at scale 4 would
+	 * ask Cairo for 30k pixels wide. The plain colour is used instead. */
+	if (scale <= 0 || scale > 8 || area.width > 16384 || area.height > 16384) {
+		wlr_log(WLR_INFO, "Wallpaper for %s is too large; using a plain colour",
+			output->wlr_output->name);
+		return;
+	}
 	int pw = (int)ceil(area.width * scale), ph = (int)ceil(area.height * scale);
+	if (pw <= 0 || ph <= 0 || pw > 16384 || ph > 16384) {
+		wlr_log(WLR_INFO, "Wallpaper for %s is too large; using a plain colour",
+			output->wlr_output->name);
+		return;
+	}
 	cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pw, ph);
 	if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
 		cairo_surface_destroy(surface);

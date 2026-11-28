@@ -190,6 +190,48 @@ were. Close an app you don't trust rather than locking over it.
 
 Screenshots are saved in **Pictures › Screenshots** and copied, so you can paste them straight away.
 
+## Accessibility
+
+Tessera is a small desktop, and it is honest about this being a work in progress.
+What is there:
+
+- **Everything has a keyboard route.** The bar, the quick settings, the launcher,
+  the window switcher and the lock screen can all be driven without a mouse:
+  **Super** opens the search, arrow keys and **Enter** choose, **Alt + Tab**
+  switches windows, **Super + /** lists every shortcut.
+- **The interface scales.** **Settings › Displays** has a "Size of everything"
+  control from 100% to 200% (and **Automatic**), per screen, and text and buttons
+  grow with it; the config file takes any value from 50% to 400% for the ones in
+  between. The bar also changes shape when a screen is small rather than cutting
+  its content off.
+- **The apps are ordinary GTK 4 apps**, so a screen reader that works with other
+  GNOME-based apps (Orca, for instance) has the same hooks here: the Settings
+  window, the launcher and the notification pop-ups are built from standard
+  widgets with names on them, not from drawn-on-canvas shapes.
+- **The lock screen needs no pointer**: the password box has the focus, **Enter**
+  unlocks, and a machine with no keyboard can type the password through an
+  on-screen keyboard or a switch device.
+- **Contrast and colour** come from the light and dark themes and the accent
+  colour in **Settings › Appearance**; the night light shifts the screen's colour
+  temperature in the evening rather than dimming it.
+
+What is missing, so nobody has to discover it:
+
+- No built-in screen reader or magnifier. Install Orca (`sudo apt install orca`)
+  if you need one; it is not tested with this desktop.
+- No sticky keys, slow keys or bounce keys offered anywhere in the interface.
+  XKB options are read from `/etc/default/keyboard` and the config file
+  (`kb_options=`), so a system-wide setting applies, but nothing in Settings
+  offers them and nothing explains them.
+- The bar's icons say what they mean in a tooltip when the pointer rests on them
+  (the network icon says "Cable connected", a workspace dot says which shortcuts
+  reach it), which a screen reader does not read out. The quick settings panel is
+  the more reliable route to the same information without a pointer.
+- Text size is changed by scaling the whole interface, not independently.
+
+If something here blocks you, that is worth an issue: accessibility problems are
+bugs, not feature requests.
+
 ## Settings
 
 Click the clock, then the **gear** button at the top of quick settings. (Or tap
@@ -229,6 +271,11 @@ Type your password when asked. It downloads the newest version, installs it and
 then offers to restart. Your settings are kept, and apps you removed (or things
 you turned off, such as Bluetooth) stay that way.
 
+It only fast-forwards the branch the folder is already on, and only if that
+branch follows a remote one and you have no changes of your own in the folder.
+If any of that is not true it stops and says which one it was, before installing
+anything: a half-updated desktop is worse than an old one.
+
 When it finishes it names the commit it installed, and **Settings › About**
 shows the same under **This build**: the commit, the branch it came from, the
 day it went in, and whether the folder held changes of your own. That's how to
@@ -249,6 +296,13 @@ tell whether an update actually brought something new, instead of taking
 - **The bar disappeared:** it restarts by itself within a few seconds. Its log is
   `~/.local/state/tessera/shell.log`. Both logs are kept to the last few hundred
   kilobytes of the previous run, so a month of complaining can't fill the disk.
+- **Something needs explaining more closely:** start it with `TESSERA_DEBUG=1`
+  in front of the command (`TESSERA_DEBUG=1 tessera-shell`, or in
+  `data/tessera-session` if you are testing a whole session), and both programs
+  say what they are doing. `TESSERA_LOG_LEVEL=debug` does the same for the shell
+  alone. The shell's own messages carry a date, a time and a level in
+  `~/.local/state/tessera/shell.log`, so a problem at start-up can be told from
+  one an hour later.
 - **An update said nothing was new, and the version stayed the same:** the Tessera
   folder is probably not on the branch that has the newer version. Look with
   `cd ~/tessera && git status -sb` (the first word after `##` is the branch);
@@ -281,6 +335,17 @@ come with Tessera are "recommended", so you can remove any of them with
 The control command `tessera msg` can switch workspaces, lock the screen and more;
 run it without arguments to see the list.
 
+The other documents in the top folder, for anyone who wants to know how it works
+or wants to change it:
+
+| File | What it is for |
+|---|---|
+| `ARCHITECTURE.md` | How the pieces fit together: the two processes, the socket between them, what each source file does |
+| `SECURITY.md` | What the desktop defends, what it deliberately allows, and what is accepted risk |
+| `CONTRIBUTING.md` | How to build, test and check a change before sending it |
+| `CHANGELOG.md` | What changed in each version |
+| `sbom.json` | Every package Tessera needs, in a machine-readable list (`python3 tools/make-sbom.py` writes it) |
+
 ### Checks
 
 Every change on GitHub is built on Debian 13 with warnings treated as errors,
@@ -290,15 +355,23 @@ computer, from the `tessera` folder:
 ```sh
 meson setup build compositor && ninja -C build  # build the window manager
 meson test -C build --print-errorlogs           # buffers, the config file, idle
-python3 -m unittest discover -s tests           # the shell, and the desktop
+python3 -m unittest discover -s tests -t .      # the shell, and the desktop
 flake8 shell tools tests                        # Python style
 ruff check .                                    # the same Python, linted
+python3 tools/update-readme.py --check          # the shortcut tables above
+python3 tools/make-sbom.py --check              # the dependency list
 cppcheck --quiet --inline-suppr --std=c11 --language=c \
   --enable=warning --error-exitcode=1 \
   --suppress=uninitvar --suppress=memleak -DTESSERA_VERSION='"'$(cat VERSION)'"' \
   -Icompositor/src -Ibuild $(pkg-config --cflags-only-I wlroots-0.18) \
   compositor/src/*.c                           # the desktop's C
 ```
+
+`-t .` is not decoration: it imports the tests as `tests.test_...`, which loads
+`tests/__init__.py`, which prints the tests that were skipped and why at the end
+of the run. Several of them need a screen, GTK, or the built window manager, and
+a run that ends "OK (skipped=31)" without saying which is a run that quietly
+checked less than it looks like.
 
 `ruff.toml` at the top of the tree holds the rules ruff keeps. flake8 is still run
 as well, because the shell's `# noqa` comments are written for it and it is what
@@ -320,6 +393,11 @@ at a different build. It can also put a window *inside* that desktop:
 tiling a real window, closing one from the socket, and what the lock screen
 hides from a program started behind it get checked rather than only read. The sanitiser job runs the first two again with
 AddressSanitizer and UndefinedBehaviorSanitizer turned on.
+
+CI also builds the window manager on ARM64 (an ARM laptop is a normal place to
+run a desktop built on the machine it runs on), and `compositor/fuzz` holds
+libFuzzer harnesses for the config parser, the JSON writer and the buffer
+helpers; `CONTRIBUTING.md` has the two lines that build and run them.
 
 A red run does not need the Actions log to be understood: `tools/ci-annotate.py`
 copies each failed test's report onto the check itself, where the checks tab and

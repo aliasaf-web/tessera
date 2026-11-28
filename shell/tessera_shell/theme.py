@@ -120,17 +120,35 @@ def config_line(key, value):
     return line
 
 
-def write_config_value(key, value):
-    """Change one line of the user's config file, keeping everything else.
+def write_atomically(path, text, mode=0o644):
+    """Replace `path` with `text`, never leaving a half-written file behind.
 
     The new file is written beside the old one and moved over it, so a power
-    cut or a full disk leaves the settings you had before instead of an empty
-    file; a name from mkstemp means two programs writing at once cannot each
+    cut or a full disk leaves the file you had before instead of an empty
+    one; a name from mkstemp means two programs writing at once cannot each
     finish the other's half-written file. The mode is set, not inherited."""
+    folder = os.path.dirname(path) or "."
+    os.makedirs(folder, exist_ok=True)
+    handle, tmp = tempfile.mkstemp(dir=folder, prefix=os.path.basename(path) + ".", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def write_config_value(key, value):
+    """Change one line of the user's config file, keeping everything else."""
     line = config_line(key, value)
     path = config_path()
-    folder = os.path.dirname(path)
-    os.makedirs(folder, exist_ok=True)
     lines = []
     try:
         with open(path, encoding="utf-8") as f:
@@ -146,20 +164,7 @@ def write_config_value(key, value):
                 found = True
     if not found:
         lines.append(line)
-    handle, tmp = tempfile.mkstemp(dir=folder, prefix="config.", suffix=".tmp")
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
-            f.flush()
-            os.fsync(f.fileno())
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
-    except OSError:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    write_atomically(path, "\n".join(lines) + "\n")
 
 
 class Theme:
@@ -230,9 +235,10 @@ def apply_app_theme(dark, accent="orange"):
             # Older systems may not know every key (accent-color is recent).
             if schema.has_key(key) and _interface_settings.get_string(key) != value:
                 _interface_settings.set_string(key, value)
-    # GTK 3 apps also read this file.
+    # GTK 3 apps also read this file. Written the same careful way as the
+    # config: two apps starting at once both write it, and a half-written
+    # file makes GTK complain on every launch.
     path = os.path.expanduser("~/.config/gtk-3.0/settings.ini")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
     lines = []
     try:
         with open(path, encoding="utf-8") as f:
@@ -243,8 +249,12 @@ def apply_app_theme(dark, accent="orange"):
     if "[Settings]" not in lines:
         lines.insert(0, "[Settings]")
     lines.append(f"gtk-application-prefer-dark-theme={'true' if dark else 'false'}")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    try:
+        write_atomically(path, "\n".join(lines) + "\n")
+    except OSError:
+        # The theme is already applied through GSettings; this file only
+        # helps older GTK 3 apps, so a read-only home is not fatal.
+        pass
 
 
 STYLESHEET = """

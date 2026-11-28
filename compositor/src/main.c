@@ -165,6 +165,7 @@ int main(int argc, char *argv[]) {
 	server.ipc_fd = -1;
 	server.auth_fd = -1;
 	server.sleep_inhibit_fd = -1;
+	server.power_inhibit_fd = -1;
 	config_load(&server);
 	theme_from_config(&server);
 
@@ -296,7 +297,23 @@ int main(int argc, char *argv[]) {
 
 	wlr_log(WLR_INFO, "Tessera is running on WAYLAND_DISPLAY=%s", socket);
 
+	/* TESSERA_STARTUP is trusted: it is set by the session (greetd) and
+	 * by tests, never by an app. A value with shell metacharacters is
+	 * refused unless TESSERA_ALLOW_STARTUP=1, so a stray environment
+	 * cannot smuggle in a second command. See SECURITY.md. */
 	const char *startup = getenv("TESSERA_STARTUP");
+	if (startup != NULL && startup[0] != '\0') {
+		const char *allow = getenv("TESSERA_ALLOW_STARTUP");
+		bool metachar = strpbrk(startup, ";|&$`<>\\\n\r") != NULL;
+		if (metachar && (allow == NULL || strcmp(allow, "1") != 0)) {
+			wlr_log(WLR_ERROR,
+				"Ignoring TESSERA_STARTUP with shell characters; "
+				"set TESSERA_ALLOW_STARTUP=1 to allow it");
+			startup = NULL;
+		} else if (strcmp(startup, "tessera-autostart") != 0) {
+			wlr_log(WLR_INFO, "Using TESSERA_STARTUP: %s", startup);
+		}
+	}
 	server_spawn(startup ? startup : "tessera-autostart");
 
 	wl_display_run(server.display);
@@ -309,6 +326,8 @@ int main(int argc, char *argv[]) {
 	output_set_dpms(&server, true);
 	server.night_override = -1;
 	night_light_update(&server, true);
+	logind_release_sleep_lock(&server);
+	logind_release_power_lock(&server);
 	ipc_finish(&server);
 	wl_display_destroy_clients(server.display);
 #if TESSERA_XWAYLAND

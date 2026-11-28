@@ -1,5 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <ctype.h>
+#include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,13 +33,53 @@ static bool parse_bool(const char *v) {
 		strcmp(v, "on") == 0;
 }
 
-/* "HH:MM" to minutes after midnight; -1 if invalid. */
+/* "HH:MM" to minutes after midnight; -1 if invalid. Strict: the whole
+ * value must be digits, a colon, and digits, with nothing after it, so
+ * "20:00garbage" is a mistake rather than 20:00. */
 static int parse_time(const char *v) {
-	int h, m;
-	if (sscanf(v, "%d:%d", &h, &m) != 2 || h < 0 || h > 23 || m < 0 || m > 59) {
+	char *end = NULL;
+	errno = 0;
+	long h = strtol(v, &end, 10);
+	if (errno != 0 || end == v || *end != ':' || h < 0 || h > 23) {
 		return -1;
 	}
-	return h * 60 + m;
+	const char *min_part = end + 1;
+	errno = 0;
+	long m = strtol(min_part, &end, 10);
+	if (errno != 0 || end == min_part || *end != '\0' || m < 0 || m > 59) {
+		return -1;
+	}
+	return (int)(h * 60 + m);
+}
+
+/* A whole integer, or 0 when the value is not one. Used for gaps and
+ * idle minutes, where atof/atoi would accept "12abc" as 12. */
+static long parse_int(const char *v) {
+	if (v == NULL || v[0] == '\0') {
+		return 0;
+	}
+	char *end = NULL;
+	errno = 0;
+	long n = strtol(v, &end, 10);
+	if (errno != 0 || end == v || *end != '\0') {
+		return 0;
+	}
+	return n;
+}
+
+/* A whole number, or 0 when the value is not one. Used for pointer
+ * speed, where atof would accept "0.5abc" as 0.5. */
+static double parse_double(const char *v) {
+	if (v == NULL || v[0] == '\0') {
+		return 0;
+	}
+	char *end = NULL;
+	errno = 0;
+	double n = strtod(v, &end);
+	if (errno != 0 || end == v || *end != '\0' || !isfinite(n)) {
+		return 0;
+	}
+	return n;
 }
 
 void config_read_keyboard(struct ts_config *c, const char *path) {
@@ -47,12 +89,16 @@ void config_read_keyboard(struct ts_config *c, const char *path) {
 	}
 	char line[512];
 	while (fgets(line, sizeof(line), f)) {
-		char *eq = strchr(line, '=');
-		if (eq == NULL || line[0] == '#') {
+		char *s = trim(line);
+		if (s[0] == '#' || s[0] == '\0') {
+			continue;
+		}
+		char *eq = strchr(s, '=');
+		if (eq == NULL) {
 			continue;
 		}
 		*eq = '\0';
-		char *key = trim(line);
+		char *key = trim(s);
 		char *val = trim(eq + 1);
 		if (strcmp(key, "XKBLAYOUT") == 0) {
 			copy_str(c->kb_layout, sizeof(c->kb_layout), val);
@@ -90,13 +136,76 @@ static struct ts_display_config *display_entry(struct ts_config *c, const char *
  * one if it is in use). */
 /* A scale, from "auto", a number, or something nobody meant. Out of range
  * falls back to 0 (work it out) rather than being clamped to an edge: a value
- * outside it is not a smaller or larger scale, it is a mistake. */
+ * outside it is not a smaller or larger scale, it is a mistake. Strict:
+ * "1.25abc" is not 1.25, and "nan"/"inf" are not scales. */
 static double parse_scale(const char *val) {
 	if (strcmp(val, "auto") == 0) {
 		return 0;
 	}
-	double scale = atof(val);
+	char *end = NULL;
+	errno = 0;
+	double scale = strtod(val, &end);
+	if (errno != 0 || end == val || *end != '\0' || !isfinite(scale)) {
+		return 0;
+	}
 	return scale >= TS_SCALE_MIN && scale <= TS_SCALE_MAX ? scale : 0;
+}
+
+/* WIDTHxHEIGHT with an optional @HZ, or nothing. Strict: the whole
+ * value must be consumed, and the size must be a plausible screen. */
+static bool parse_mode(const char *val, int *w, int *h, int *refresh) {
+	*w = *h = *refresh = 0;
+	if (strcmp(val, "auto") == 0) {
+		return true;
+	}
+	char *end = NULL;
+	errno = 0;
+	long width = strtol(val, &end, 10);
+	if (errno != 0 || end == val || *end != 'x' || width <= 0 || width > 16384) {
+		return false;
+	}
+	const char *height_part = end + 1;
+	errno = 0;
+	long height = strtol(height_part, &end, 10);
+	if (errno != 0 || end == height_part || height <= 0 || height > 16384) {
+		return false;
+	}
+	double hz = 0;
+	if (*end == '@') {
+		const char *hz_part = end + 1;
+		errno = 0;
+		hz = strtod(hz_part, &end);
+		if (errno != 0 || end == hz_part || !isfinite(hz) || hz <= 0 || hz > 1000) {
+			return false;
+		}
+	}
+	if (*end != '\0') {
+		return false;
+	}
+	*w = (int)width;
+	*h = (int)height;
+	*refresh = hz > 0 ? (int)(hz * 1000 + 0.5) : 0;
+	return true;
+}
+
+/* X,Y with both numbers whole, or nothing. Strict: "100,-50abc" is
+ * not a position. */
+static bool parse_position(const char *val, int *x, int *y) {
+	char *end = NULL;
+	errno = 0;
+	long px = strtol(val, &end, 10);
+	if (errno != 0 || end == val || *end != ',') {
+		return false;
+	}
+	const char *y_part = end + 1;
+	errno = 0;
+	long py = strtol(y_part, &end, 10);
+	if (errno != 0 || end == y_part || *end != '\0') {
+		return false;
+	}
+	*x = (int)px;
+	*y = (int)py;
+	return true;
 }
 
 static void parse_display(struct ts_config *c, const char *key, const char *val) {
@@ -116,13 +225,11 @@ static void parse_display(struct ts_config *c, const char *key, const char *val)
 	if (strcmp(field, "enabled") == 0) {
 		d->off = !parse_bool(val);
 	} else if (strcmp(field, "mode") == 0) {
-		int w = 0, h = 0;
-		double hz = 0;
-		d->width = d->height = d->refresh = 0;
-		if (sscanf(val, "%dx%d@%lf", &w, &h, &hz) >= 2 && w > 0 && h > 0) {
+		int w = 0, h = 0, refresh = 0;
+		if (parse_mode(val, &w, &h, &refresh)) {
 			d->width = w;
 			d->height = h;
-			d->refresh = hz > 0 ? (int)(hz * 1000 + 0.5) : 0;
+			d->refresh = refresh;
 		}
 	} else if (strcmp(field, "scale") == 0) {
 		d->scale = parse_scale(val);
@@ -141,8 +248,8 @@ static void parse_display(struct ts_config *c, const char *key, const char *val)
 				d->place = words[i].place;
 			}
 		}
-		int x, y;
-		if (d->place == TS_PLACE_AUTO && sscanf(val, "%d,%d", &x, &y) == 2) {
+		int x = 0, y = 0;
+		if (d->place == TS_PLACE_AUTO && parse_position(val, &x, &y)) {
 			d->place = TS_PLACE_AT;
 			d->x = x;
 			d->y = y;
@@ -183,7 +290,7 @@ void config_read_file(struct ts_config *c, const char *path) {
 		} else if (strcmp(key, "natural_scroll") == 0) {
 			c->natural_scroll = parse_bool(val);
 		} else if (strcmp(key, "pointer_speed") == 0) {
-			c->pointer_speed = atof(val);
+			c->pointer_speed = parse_double(val);
 		} else if (strcmp(key, "gestures") == 0) {
 			c->gestures = parse_bool(val);
 		} else if (strcmp(key, "swipe_direction") == 0) {
@@ -193,13 +300,13 @@ void config_read_file(struct ts_config *c, const char *path) {
 		} else if (strcmp(key, "scale") == 0) {
 			c->scale = parse_scale(val);
 		} else if (strcmp(key, "gaps") == 0) {
-			c->gaps = val[0] ? atoi(val) : -1;
+			c->gaps = val[0] ? (int)parse_int(val) : -1;
 		} else if (strcmp(key, "layout_size") == 0) {
 			copy_str(c->layout_size, sizeof(c->layout_size), val);
 		} else if (strcmp(key, "idle_lock_minutes") == 0) {
-			c->idle_lock_minutes = atoi(val);
+			c->idle_lock_minutes = (int)parse_int(val);
 		} else if (strcmp(key, "idle_screen_off_minutes") == 0) {
-			c->idle_screen_off_minutes = atoi(val);
+			c->idle_screen_off_minutes = (int)parse_int(val);
 		} else if (strcmp(key, "night_light") == 0) {
 			copy_str(c->night_light, sizeof(c->night_light), val);
 		} else if (strcmp(key, "night_light_from") == 0) {
@@ -213,7 +320,7 @@ void config_read_file(struct ts_config *c, const char *path) {
 				c->night_to = t;
 			}
 		} else if (strcmp(key, "night_light_temperature") == 0) {
-			c->night_temperature = atoi(val);
+			c->night_temperature = (int)parse_int(val);
 		} else if (strcmp(key, "wallpaper") == 0) {
 			copy_str(c->wallpaper, sizeof(c->wallpaper), val[0] ? val : "none");
 		} else if (strcmp(key, "terminal") == 0) {
@@ -257,6 +364,21 @@ void config_defaults(struct ts_config *c) {
 void config_limit(struct ts_config *c) {
 	if (c->gaps > 64) {
 		c->gaps = 64;
+	} else if (c->gaps < -1) {
+		c->gaps = -1;
+	}
+	/* Idle minutes are counted in minutes without input; a negative
+	 * value would mean "never" in the plan, but it is a mistake in the
+	 * file, so it is spelled 0 (never) instead. */
+	if (c->idle_lock_minutes < 0) {
+		c->idle_lock_minutes = 0;
+	} else if (c->idle_lock_minutes > 1440) {
+		c->idle_lock_minutes = 1440;
+	}
+	if (c->idle_screen_off_minutes < 0) {
+		c->idle_screen_off_minutes = 0;
+	} else if (c->idle_screen_off_minutes > 1440) {
+		c->idle_screen_off_minutes = 1440;
 	}
 	if (c->pointer_speed < -1) {
 		c->pointer_speed = -1;

@@ -162,6 +162,9 @@ class Commands(unittest.TestCase):
         """A command in the help that the desktop refuses is worse than no help."""
         listed = set()
         _, _, rest = self.usage.partition("Commands:")
+        # The list ends at the blank line; what follows it is prose about one
+        # command, not more commands.
+        rest = rest.split("\n\n", 1)[0]
         for piece in rest.split(","):
             words = piece.split()
             if words:
@@ -170,6 +173,14 @@ class Commands(unittest.TestCase):
         self.assertEqual(invented, [], f"the usage text offers {invented}, which the desktop does "
                          "not accept")
         self.assertGreaterEqual(len(listed), 10, "the usage text stopped listing commands")
+
+    def test_the_usage_text_says_what_exec_does(self):
+        """`exec` is the one command that runs a program, and the one a person
+        might not expect to find in a window manager's help. Saying it runs the
+        command as you is the difference between a tool and a surprise."""
+        self.assertIn("exec CMD", self.usage)
+        self.assertIn("as you", self.usage)
+        self.assertIn("/bin/sh", self.usage)
 
     def test_the_bar_only_sends_commands_that_exist(self):
         """`ipc.send("night-light", ...)` with a typo answers `unknown command`
@@ -333,6 +344,48 @@ class LockScreenLimits(unittest.TestCase):
         """Clearing the field, and both ends of a lock cycle, put it right."""
         self.assertGreaterEqual(self.lock_c.count("password_long = false;"), 4,
                                 "nobody could get rid of the notice once it appeared")
+
+
+class Environment(unittest.TestCase):
+    """The variables the desktop trusts, and whether the documents agree.
+
+    These are not secrets and not a boundary - the session that sets them is the
+    account itself - but a value that picks a program to run deserves a guard and
+    a paragraph, and the paragraph is what someone reads before deciding it is
+    safe.
+    """
+
+    def setUp(self):
+        self.main_c = source(ROOT / "compositor" / "src" / "main.c")
+        self.proc_c = source(ROOT / "compositor" / "src" / "proc.c")
+        # One-line view of the document, because a sentence carries on across
+        # lines in Markdown and a test should not depend on where it wrapped.
+        self.security = " ".join(source(ROOT / "SECURITY.md").split())
+
+    def test_a_startup_command_with_shell_characters_is_refused(self):
+        self.assertIn("TESSERA_ALLOW_STARTUP", self.main_c,
+                      "TESSERA_STARTUP is run as a shell command with no guard again")
+        self.assertIn("strpbrk", self.main_c,
+                      "the guard stopped looking for shell characters")
+        for metachar in (";", "|", "&", "`"):
+            self.assertIn(metachar, self.main_c,
+                          f"the guard no longer refuses {metachar!r} in a startup command")
+
+    def test_the_password_helper_checks_the_process_that_started_it(self):
+        self.assertIn("TESSERA_PID", self.proc_c)
+        self.assertIn("getppid", self.proc_c)
+
+    def test_the_documents_name_every_variable_that_is_trusted(self):
+        for name in ("TESSERA_STARTUP", "TESSERA_ALLOW_STARTUP", "TESSERA_SOCK",
+                     "LD_PRELOAD", "PYTHONPATH"):
+            self.assertIn(name, self.security,
+                          f"{name} is trusted by the desktop and not explained in SECURITY.md")
+
+    def test_the_control_socket_command_is_documented_as_what_it_is(self):
+        """`exec` is the one command in the help that runs a program; the
+        document that a cautious person reads should say so in the same words."""
+        self.assertIn("tessera msg exec", self.security)
+        self.assertIn("as the logged-in user", self.security)
 
 
 if __name__ == "__main__":

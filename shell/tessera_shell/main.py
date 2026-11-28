@@ -24,6 +24,7 @@ from . import ipc, services  # noqa: E402
 from .bar import Bar  # noqa: E402
 from .help import Help  # noqa: E402
 from .launcher import Launcher  # noqa: E402
+from .log import log, setup as setup_logging  # noqa: E402
 from .notifications import Notifications  # noqa: E402
 from .osd import Osd  # noqa: E402
 from .quicksettings import QuickSettings  # noqa: E402
@@ -233,8 +234,22 @@ class Shell:
         folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or \
             os.path.expanduser("~/Pictures")
         folder = os.path.join(folder, "Screenshots")
-        os.makedirs(folder, exist_ok=True)
-        path = os.path.join(folder, time.strftime("Screenshot %Y-%m-%d %H-%M-%S.png"))
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError:
+            self.notifications.notify_internal("Screenshots folder is not usable",
+                                               f"Could not create {folder}")
+            return
+        # Two screenshots in the same second would otherwise land on one file:
+        # grim replaces an existing file without saying anything. A numbered
+        # name keeps each one; the check is a best effort, since the file is
+        # written a moment later by grim.
+        stamp = time.strftime("Screenshot %Y-%m-%d %H-%M-%S")
+        path = os.path.join(folder, stamp + ".png")
+        number = 2
+        while os.path.exists(path):
+            path = os.path.join(folder, f"{stamp} ({number}).png")
+            number += 1
 
         # Everything runs in the background, so the bar and notifications
         # keep working while an area is being chosen.
@@ -304,6 +319,8 @@ class Shell:
 
 
 def main():
+    setup_logging()
+    log.info("starting")
     app = Gtk.Application(application_id="org.tessera.Shell",
                           flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
     holder = {}

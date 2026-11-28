@@ -7,6 +7,7 @@ import time
 from gi.repository import GdkPixbuf, Gdk, Gio, GLib, Gtk, Gtk4LayerShell as LayerShell, Pango
 
 from . import __version__
+from .log import log
 from .layer import Edge, Layer, button, hbox, icon, label, layer_window, vbox
 
 INTROSPECTION = """
@@ -102,7 +103,7 @@ class Notifications:
         Gio.bus_own_name(Gio.BusType.SESSION, "org.freedesktop.Notifications",
                          Gio.BusNameOwnerFlags.REPLACE | Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
                          self._bus_acquired, None,
-                         lambda *_: print("tessera-shell: another notification service is running"))
+                         lambda *_: log.warning("another notification service is running"))
 
     def place(self):
         gaps = self.shell.metrics(None)["gaps"]
