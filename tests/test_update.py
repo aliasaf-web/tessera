@@ -85,10 +85,19 @@ class Updating(unittest.TestCase):
         self.script.write_text(text, encoding="utf-8")
         self.script.chmod(0o755)
 
-    def run_update(self):
+    def run_update(self, home=None):
+        """Runs the updater with HOME set to `home` (the temporary folder by
+        default), so a test can decide whether the fallback folder exists."""
         done = subprocess.run(["/bin/sh", str(self.script)], capture_output=True, text=True,
-                              env=dict(os.environ, HOME=str(self.base), **GIT_ENV))
+                              env=dict(os.environ, HOME=str(home or self.base), **GIT_ENV))
         return done.returncode, done.stdout + done.stderr
+
+    def empty_home(self):
+        """A home folder with no $HOME/tessera in it, for the tests where the
+        fallback must not quietly find the repository under test."""
+        home = self.base / "empty-home"
+        home.mkdir(exist_ok=True)
+        return home
 
     def installed(self):
         return (self.repo / "installed.txt").exists()
@@ -148,6 +157,33 @@ class Updating(unittest.TestCase):
         self.assertIn("not following a remote branch", out)
         self.assertFalse(self.installed())
 
+    def test_a_missing_folder_says_how_to_put_one_back(self):
+        """This is the one way the Update button stops working with the desktop
+        itself perfectly healthy: the copy of the code the installer was run
+        from has been moved or deleted. The old message named the path it looked
+        in and stopped, which is an answer to a question nobody asked; what a
+        person needs is the two commands that get them moving again."""
+        # The record points at a folder that is gone, and there is no
+        # $HOME/tessera either - HOME is the temporary folder in this test.
+        (self.prefix / "share" / "tessera" / "source").write_text(
+            str(self.base / "deleted-folder") + "\n", encoding="utf-8")
+        code, out = self.run_update(home=self.empty_home())
+        self.assertEqual(code, 1, out)
+        self.assertIn("is not there any more", out)
+        self.assertIn("git clone https://github.com/aliasaf-web/tessera.git", out)
+        self.assertIn("sh install.sh --update", out)
+        self.assertIn(str(self.base / "deleted-folder"), out,
+                      "the message does not say where it used to be")
+        self.assertFalse(self.installed(), "the installer ran with no folder to run it from")
+
+    def test_a_record_that_was_never_written_is_said_so(self):
+        """An install from before the folder was recorded has no record at all,
+        and saying so is different from naming a path that never existed."""
+        (self.prefix / "share" / "tessera" / "source").unlink()
+        code, out = self.run_update(home=self.empty_home())
+        self.assertEqual(code, 1, out)
+        self.assertIn("no folder was recorded", out)
+
     def test_a_diverged_history_stops_it(self):
         """`--ff-only` is the promise: no merge commit, no rebase, nothing that
         rewrites what the person already has."""
@@ -177,12 +213,10 @@ class TheScriptItself(unittest.TestCase):
 
     def test_it_does_not_guess_where_the_folder_is(self):
         """The installer records the folder; only when that record is missing
-        does the updater fall back to ~/tessera, and it says so when neither
-        answer has an installer in it."""
+        does the updater fall back to ~/tessera."""
         text = UPDATE.read_text(encoding="utf-8")
         self.assertIn("share/tessera/source", text)
         self.assertIn("$HOME/tessera", text)
-        self.assertIn("Could not find the Tessera folder", text)
 
     def test_it_says_what_it_will_not_do_about_signing(self):
         """The commits are not signed, and a person checking the download needs

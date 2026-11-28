@@ -308,6 +308,14 @@ tell whether an update actually brought something new, instead of taking
   `cd ~/tessera && git status -sb` (the first word after `##` is the branch);
   `git checkout main && git pull` and run `tessera-update` again. If the folder has
   changes of your own in it, ask whoever made them before throwing anything away.
+- **Update says the folder its code was installed from is not there:** the
+  desktop is fine; the copy of the code it was installed from has been moved or
+  deleted. Put one back and install over the top (your settings are kept):
+  ```
+  git clone https://github.com/aliasaf-web/tessera.git ~/tessera
+  cd ~/tessera && sh install.sh --update
+  ```
+  The Update button works normally again afterwards.
 - **Wi-Fi doesn't connect after installing:** click the clock, then the arrow next
   to Wi-Fi, choose your network and type the password again.
 - **Remove Tessera:** `cd ~/tessera && sh uninstall.sh`
