@@ -389,7 +389,13 @@ class Speed(DesktopMixin, unittest.TestCase):
         """The bar watches one socket for events and opens another for each
         question it asks. A desktop that answered one connection at a time, or
         that only flushed a reply when the loop next woke, would leave the bar
-        showing yesterday's workspace."""
+        showing yesterday's workspace.
+
+        The change made here is an explicit workspace, not "next": on a desktop
+        with no windows, "next" is deliberately a no-op - you cannot walk off
+        the last workspace in use into empty ones.
+        """
+        target = 2  # TS_WORKSPACES is 9, and the state starts on workspace 1
         listener = self.client()
         self.addCleanup(listener.close)
         listener.sendall(b"subscribe\n")
@@ -397,11 +403,11 @@ class Speed(DesktopMixin, unittest.TestCase):
         # The first thing a subscriber gets is where the desktop stands, so the
         # bar has something to draw before anything happens.
         self.assertEqual(first.get("event"), "state")
-        before = first.get("workspace")
+        self.assertNotEqual(first.get("workspace"), target)
 
         # A question on another socket, while the subscriber is still open.
         self.assertEqual(self.ask("version").get("version"), version())
-        self.ask("workspace", "next")
+        self.ask("workspace", str(target))
 
         # And the change reaches the subscriber, without anyone asking twice.
         listener.settimeout(10)
@@ -419,9 +425,9 @@ class Speed(DesktopMixin, unittest.TestCase):
                     seen.append(json.loads(line))
                 except ValueError:
                     continue
-            if any(event.get("workspace") not in (None, before) for event in seen):
+            if any(event.get("workspace") == target for event in seen):
                 break
-        self.assertTrue(any(event.get("workspace") not in (None, before) for event in seen),
+        self.assertTrue(any(event.get("workspace") == target for event in seen),
                         f"no event followed the workspace change; the subscriber saw {seen}\n"
                         f"{self.output()}")
 

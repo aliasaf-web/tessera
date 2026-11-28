@@ -2,6 +2,7 @@
 """Writes a machine-readable list of everything Tessera is built from.
 
     python3 tools/make-sbom.py             write sbom.json, and say what is in it
+    python3 tools/make-sbom.py --check     only say whether it is up to date
     python3 tools/make-sbom.py --stdout    print it instead
 
 The list is SPDX 2.3 JSON, the format most tools read, with one package per
@@ -188,8 +189,18 @@ def main():
         return 0
     path = ROOT / "sbom.json"
     if args.check:
-        current = path.read_text(encoding="utf-8") if path.exists() else ""
-        if current == text:
+        try:
+            current = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            current = None
+        # Compared without creationInfo: the date says when the file was
+        # written, not what is in it. CI checks out a shallow clone, whose
+        # commit dates can differ from a full one, and neither difference is a
+        # dependency change - which is the only thing this check is about.
+        for doc in (current, document):
+            if isinstance(doc, dict):
+                doc.pop("creationInfo", None)
+        if current == document:
             print("sbom.json is up to date")
             return 0
         print("sbom.json is out of date: run python3 tools/make-sbom.py", file=sys.stderr)
