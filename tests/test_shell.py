@@ -6,6 +6,7 @@
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -36,6 +37,44 @@ except (ImportError, ValueError) as missing:
 def needs_gtk(test):
     """Skips a test that reaches through the GTK bindings, naming why."""
     return unittest.skipUnless(GTK is None, f"no GTK bindings on this machine ({GTK})")(test)
+
+
+@needs_gtk
+class AShellWithoutItsDesktop(unittest.TestCase):
+    """The bar has to leave when the desktop it belongs to ends.
+
+    It used to retry the control socket every second, forever. A bar whose
+    desktop had gone therefore stayed alive with no screen, holding the
+    application name `org.tessera.Shell`; the next login started a bar, that bar
+    found the name taken, passed its request to the screenless process and quit,
+    and the desktop came up with a wallpaper and no bar - for good, because
+    every later attempt met the same ghost.
+
+    So what is checked is the giving up itself, with a limit small enough to
+    watch: the stream reports the desktop gone instead of retrying for ever.
+    """
+
+    def test_it_gives_up_and_says_the_desktop_is_gone(self):
+        runtime = tempfile.mkdtemp(prefix="tessera-ipc-")
+        self.addCleanup(shutil.rmtree, runtime, True)
+        env = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime,
+                                           "WAYLAND_DISPLAY": "wayland-0"})
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("TESSERA_SOCK", None)
+
+        lost = []
+        loop = GLib.MainLoop()
+
+        def gone():
+            lost.append(True)
+            loop.quit()
+            return False
+
+        ipc.EventStream(lambda event: None, on_lost=gone, give_up_after=2)
+        GLib.timeout_add_seconds(30, loop.quit)
+        loop.run()
+        self.assertTrue(lost, "the shell kept retrying a desktop that was never there")
 
 
 @needs_gtk

@@ -12,6 +12,26 @@ git history (`git log --oneline`).
 
 Nothing yet.
 
+## 1.7.17 (28 November 2026)
+
+### Fixed
+
+- A program opened while another one was fullscreen used to appear behind it:
+  invisible, out of reach of the mouse, and with the keyboard - so the
+  fullscreen program stopped hearing the key that leaves full screen. That is
+  why leaving full screen only sometimes worked, and why it looked like the
+  desktop was deciding at random. A new window now takes the screen out of full
+  screen first. A dialog opened *by* a fullscreen program is a part of that
+  program, and is drawn above it rather than hidden behind it.
+- After logging out and logging in again the desktop could come up as a
+  wallpaper with no bar and no launcher, staying that way until the next
+  reboot. The bar reconnected to a window manager that had ended, forever, so a
+  bar outlived its desktop and kept the application name `org.tessera.Shell`.
+  The bar started by the next login found that name taken, handed its request to
+  the process with no screen, and quit - and every attempt after it did the
+  same. The bar now leaves with its desktop, and a control socket that stops
+  answering is treated as the end of the desktop rather than a pause in it.
+
 ## 1.7.16 (28 November 2026)
 
 ### Changed

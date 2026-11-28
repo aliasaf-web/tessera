@@ -155,9 +155,17 @@ struct ts_view *view_from_surface(struct ts_server *server, struct wlr_surface *
 /* Frame and placement                                                      */
 /* ---------------------------------------------------------------------- */
 
+static struct ts_view *view_parent(struct ts_view *view);
+
 static struct wlr_scene_tree *layer_for_view(struct ts_view *view) {
 	struct ts_server *server = view->server;
 	if (view->fullscreen) {
+		return server->layer_fullscreen;
+	}
+	/* A dialog of a fullscreen window is drawn with it, above it: an open or
+	 * save dialog behind the video is a question nobody can answer. */
+	struct ts_view *parent = view_parent(view);
+	if (parent != NULL && parent->fullscreen) {
 		return server->layer_fullscreen;
 	}
 	if (view->floating || view->maximized) {
@@ -725,6 +733,25 @@ void view_map_common(struct ts_view *view) {
 	view->ssd = view_wants_ssd(view);
 	view->floating = should_float(view);
 	view->frame_dirty = true;
+
+	/* A new program on a screen whose window is fullscreen takes it out of full
+	 * screen first. Otherwise the new window opens behind the fullscreen one -
+	 * invisible, and with the keyboard, so the fullscreen program stops hearing
+	 * the key that would leave full screen. That is the bug this fixes: full
+	 * screen you could only sometimes get out of.
+	 *
+	 * Only a window with no parent does this. A dialog belongs to the program
+	 * that opened it and is drawn above a fullscreen parent instead; see
+	 * layer_for_view(). */
+	if (view_parent(view) == NULL && output != NULL) {
+		struct ts_view *other;
+		wl_list_for_each(other, &server->views, link) {
+			if (other != view && other->mapped && other->fullscreen &&
+					other->output == output && other->workspace == view->workspace) {
+				view_set_fullscreen(other, false);
+			}
+		}
+	}
 
 	if (view->floating) {
 		wl_list_insert(server->views.prev, &view->link);

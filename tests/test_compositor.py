@@ -759,6 +759,34 @@ class AWindowInTheDesktop(TestWindow, DesktopMixin, unittest.TestCase):
                          f"leaving fullscreen did not restore the size: was {before}, "
                          f"the client says {self.configure_sizes(process.seen)}")
 
+    def test_a_new_window_takes_the_screen_out_of_fullscreen(self):
+        """Full screen must not be a trap.
+
+        Opening a second program while one was fullscreen left the new window
+        drawn behind it: unseen, unreachable with the mouse, and holding the
+        keyboard - so the fullscreen program stopped hearing the key that would
+        leave full screen. That is why leaving fullscreen only sometimes worked:
+        it depended on which window happened to have the keyboard.
+
+        A client can see the fix without being told about any of it: the window
+        that was fullscreen is asked to be smaller again, and the new one has
+        the keyboard.
+        """
+        first, _lines = self.window()
+        self.settled(first)
+        self.ask("fullscreen")
+        full = self.settled(first)
+        before = len(self.configure_sizes(first.seen))
+        second, _lines = self.window("--app-id", "second", "--title", "Second")
+        self.settled(second)
+        self.expect(first, "configure", count=before + 1)
+        after = self.settled(first)
+        self.assertLess(after[0] * after[1], full[0] * full[1],
+                        f"the fullscreen window was left at {full} and is now {after}: "
+                        f"the new window opened behind it")
+        if not until(lambda: self.state()["title"] == "Second"):
+            self.fail(f"the new window did not get the keyboard: {self.state()}")
+
 
 class WhatTheLockTakesAway(TestWindow, DesktopMixin, unittest.TestCase):
     """What a program can see of a locked desktop, and what it keeps.

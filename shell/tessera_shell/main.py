@@ -54,11 +54,18 @@ class Shell:
         self.switcher = Switcher(self)
 
         self.bars = {}
+        display = Gdk.Display.get_default()
+        if display is not None:
+            # The shell draws on one display and means nothing without it. A
+            # shell that stayed after its desktop ended is what made the next
+            # login come up with a wallpaper and no bar: it held the
+            # application name, so the new one handed over and left.
+            display.connect("closed", self._display_closed)
         monitors = Gdk.Display.get_default().get_monitors()
         monitors.connect("items-changed", lambda *_: self.sync_bars())
         self.sync_bars()
 
-        self.events = ipc.EventStream(self.on_event)
+        self.events = ipc.EventStream(self.on_event, on_lost=self._desktop_gone)
         if ipc.socket_path() is None:
             # Without the control socket nothing works: the bar has no
             # workspaces to show and the keys reach nothing. Say so, rather
@@ -73,6 +80,16 @@ class Shell:
 
         # The welcome screen waits until the desktop is unlocked.
         self._welcome_pending = self.help.first_run()
+
+    def _display_closed(self, _display):
+        """The wayland connection ended: this desktop is over."""
+        log.info("the display closed; leaving with it")
+        self.app.quit()
+
+    def _desktop_gone(self):
+        """The control socket stopped answering: this desktop is over too."""
+        log.info("the desktop stopped answering; leaving with it")
+        self.app.quit()
 
     # ------------------------------------------------------------- monitors
 

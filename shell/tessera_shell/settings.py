@@ -244,7 +244,12 @@ class SettingsWindow(Adw.ApplicationWindow):
         self.apply_style()
         self.sidebar.select_row(self.sidebar.get_row_at_index(0))
         # Follow changes made elsewhere, such as the dark mode tile.
-        self.events = ipc.EventStream(self._on_event)
+        self.events = ipc.EventStream(self._on_event, on_lost=self._desktop_gone)
+
+    def _desktop_gone(self):
+        """Settings is a window of the desktop; without it there is nothing to
+        set, and a window with no screen behind it is just a name held open."""
+        self.close()
 
     def _on_event(self, event):
         row = self.sidebar.get_selected_row()
