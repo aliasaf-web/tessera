@@ -37,9 +37,12 @@ static void take_sleep_lock(struct ts_server *server) {
 }
 
 /* Let the desktop handle the power button (it opens the power options)
- * instead of the computer switching off at once. The lock is released
- * automatically when Tessera exits. */
+ * instead of the computer switching off at once. The lock is held for
+ * the lifetime of the desktop and released on exit. */
 static void take_power_key(struct ts_server *server) {
+	if (server->power_inhibit_fd >= 0 || server->bus == NULL) {
+		return;
+	}
 	sd_bus_message *reply = NULL;
 	sd_bus_error error = SD_BUS_ERROR_NULL;
 	int r = sd_bus_call_method(server->bus, "org.freedesktop.login1", "/org/freedesktop/login1",
@@ -48,8 +51,7 @@ static void take_power_key(struct ts_server *server) {
 	if (r >= 0) {
 		int fd = -1;
 		if (sd_bus_message_read(reply, "h", &fd) >= 0 && fd >= 0) {
-			/* Deliberately kept open for the lifetime of the desktop. */
-			fcntl(fd, F_DUPFD_CLOEXEC, 3);
+			server->power_inhibit_fd = fcntl(fd, F_DUPFD_CLOEXEC, 3);
 		}
 	}
 	sd_bus_error_free(&error);
@@ -60,6 +62,13 @@ void logind_release_sleep_lock(struct ts_server *server) {
 	if (server->sleep_inhibit_fd >= 0) {
 		close(server->sleep_inhibit_fd);
 		server->sleep_inhibit_fd = -1;
+	}
+}
+
+void logind_release_power_lock(struct ts_server *server) {
+	if (server->power_inhibit_fd >= 0) {
+		close(server->power_inhibit_fd);
+		server->power_inhibit_fd = -1;
 	}
 }
 

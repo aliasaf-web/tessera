@@ -167,3 +167,32 @@ test('text buffers', executable('buf_test', 'tests/buf_test.c', build_by_default
 test('tiling', executable('tile_test', 'tests/tile_test.c',
 	dependencies: wlroots.partial_dependency(compile_args: true, includes: true),
 	build_by_default: false))
+
+# The fuzzers: junk in, looking for a crash in the code anyone at the keyboard
+# can reach by writing a config file or naming a window. Clang only, and off by
+# default, because libFuzzer's runtime is a build dependency of its own;
+# CONTRIBUTING.md has the command that turns them on and the way they are run.
+# `tests/test_fuzz.py` builds the same three files without libFuzzer and runs
+# them over a fixed pile of junk, so they cannot rot unnoticed.
+if get_option('fuzz')
+	fuzz_include = include_directories('src')
+	executable(
+		'fuzz-config',
+		files('fuzz/fuzz_config.c', 'src/config_file.c'),
+		include_directories: fuzz_include,
+		dependencies: math,
+		install: false,
+	)
+	executable(
+		'fuzz-json',
+		files('fuzz/fuzz_json.c', 'src/json.c'),
+		include_directories: fuzz_include,
+		install: false,
+	)
+	executable(
+		'fuzz-buf',
+		files('fuzz/fuzz_buf.c'),
+		include_directories: fuzz_include,
+		install: false,
+	)
+endif

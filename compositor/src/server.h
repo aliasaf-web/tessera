@@ -1,6 +1,10 @@
 #ifndef TESSERA_SERVER_H
 #define TESSERA_SERVER_H
 
+/* One header for the whole compositor on purpose: it is a single binary,
+ * and every file needs the server struct. Splitting it would only move
+ * the includes around. See ARCHITECTURE.md. */
+
 /* The longest password this screen can hand to PAM. PAM takes a response of
  * PAM_MAX_RESP_SIZE bytes counting the terminating zero (512, which is why the
  * number below is 511 usable), so a longer one cannot be checked at all -
@@ -489,6 +493,7 @@ struct ts_server {
 	void *bus;
 	struct wl_event_source *bus_source;
 	int sleep_inhibit_fd;
+	int power_inhibit_fd;
 
 	struct ts_config config;
 	struct ts_theme theme;
@@ -650,6 +655,7 @@ void idle_update_inhibit(struct ts_server *server);
 /* logind.c */
 void logind_init(struct ts_server *server);
 void logind_release_sleep_lock(struct ts_server *server);
+void logind_release_power_lock(struct ts_server *server);
 void logind_power_action(struct ts_server *server, const char *method);
 
 #endif
