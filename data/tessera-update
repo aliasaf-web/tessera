@@ -3,12 +3,35 @@
 
 set -eu
 
-src="$(cat "@PREFIX@/share/tessera/source" 2>/dev/null || true)"
+# Where the code came from, as recorded by the installer that put it there.
+# Only when that record is missing or has gone stale does the folder in the home
+# directory get a look - and when neither has an installer in it, the desktop on
+# this computer is fine and only the downloaded copy is gone. Saying that, and
+# saying how to put one back, is the whole point of the message below: "could
+# not find the folder" leaves a person with nothing to do next.
+recorded="$(cat "@PREFIX@/share/tessera/source" 2>/dev/null || true)"
+src="$recorded"
 if [ -z "$src" ] || [ ! -f "$src/install.sh" ]; then
 	src="$HOME/tessera"
 fi
 if [ ! -f "$src/install.sh" ]; then
-	echo "Could not find the Tessera folder (looked in $src)."
+	echo
+	echo "Tessera cannot update itself: the folder its code was installed from"
+	echo "is not there any more, and there is no copy in $HOME/tessera either."
+	if [ -n "$recorded" ]; then
+		echo "  recorded when it was installed: $recorded"
+	else
+		echo "  no folder was recorded when it was installed"
+	fi
+	echo
+	echo "The desktop on this computer is fine - it is the downloaded copy of"
+	echo "the code that is missing, and updating needs one. Put it back, then"
+	echo "install over the top (this keeps your settings):"
+	echo
+	echo "    git clone https://github.com/aliasaf-web/tessera.git \"$HOME/tessera\""
+	echo "    cd \"$HOME/tessera\" && sh install.sh --update"
+	echo
+	echo "After that, this Update button works again."
 	exit 1
 fi
 

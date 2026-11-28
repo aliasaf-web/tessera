@@ -12,6 +12,18 @@ git history (`git log --oneline`).
 
 Nothing yet.
 
+## 1.7.15 (28 November 2026)
+
+### Fixed
+
+- The Update button stopped with "Could not find the Tessera folder (looked in
+  …)", which named a path and nothing else. That happens when the copy of the
+  code the desktop was installed from has been moved or deleted - the desktop
+  itself is fine, and nothing can be updated without a copy. The message now
+  says that, names the folder it was installed from, and gives the two commands
+  that put a copy back. `README.md` has the same instructions under "If
+  something goes wrong".
+
 ## 1.7.14 (28 November 2026)
 
 A full audit of the desktop, and the fixes it asked for.
