@@ -672,3 +672,47 @@ class SmallEnoughToBeQuick(unittest.TestCase):
                                                      auto_approve=True), say=said.append, chat=slow)
             agent.run("hi")
         self.assertIn("answered in 61s", " ".join(said))
+
+
+class AKeyThatIsCheckedBeforeItIsKept(unittest.TestCase):
+    """Coming back to a hosted model, after a local one proved too slow.
+
+    A key typed with one wrong character is a failure that appears later, wearing
+    the costume of a broken agent. So the key is used once, in front of the
+    person, and only kept if it answers.
+    """
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="cairn-gemini-")
+        self.addCleanup(shutil.rmtree, self.home, True)
+        patch = unittest.mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": self.home})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_a_working_key_is_saved_and_the_address_is_googles(self):
+        from cairn import __main__ as cli, config
+        said = []
+        answer = {"choices": [{"message": {"content": "ready", "tool_calls": []}}]}
+        with unittest.mock.patch("cairn.api.chat", return_value=answer):
+            self.assertEqual(cli.run_gemini(ask=lambda q: "good-key", say=said.append), 0)
+        saved = config.load()
+        self.assertEqual(saved["api_key"], "good-key")
+        self.assertIn("generativelanguage.googleapis.com", saved["base_url"])
+        self.assertTrue(any("It works" in line for line in said))
+
+    def test_a_bad_key_is_refused_and_nothing_is_saved(self):
+        from cairn import __main__ as cli, api, config
+        said = []
+        def refuse(*a, **k):
+            raise api.ApiError("API key not valid")
+        with unittest.mock.patch("cairn.api.chat", side_effect=refuse):
+            self.assertEqual(cli.run_gemini(ask=lambda q: "typo", say=said.append), 1)
+        self.assertFalse(config.config_path().exists())
+        self.assertTrue(any("Nothing was saved" in line for line in said))
+
+    def test_the_page_is_named(self):
+        from cairn import __main__ as cli
+        said = []
+        with unittest.mock.patch("cairn.api.chat", side_effect=RuntimeError("no")):
+            cli.run_gemini(ask=lambda q: "", say=said.append)
+        self.assertIn("aistudio.google.com/apikey", " ".join(said))

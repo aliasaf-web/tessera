@@ -96,6 +96,50 @@ def run_local():
 LATEST = "https://github.com/aliasaf-web/tessera/raw/arena/914aac2b-tessera/cairn/cairn-latest.deb"
 
 
+GEMINI_PAGE = "https://aistudio.google.com/apikey"
+
+
+def run_gemini(settings=None, ask=input, say=print, opener=None):
+    """Point Cairn at Google's model, and prove the key works before keeping it.
+
+    A local model on a small laptop answers in minutes, which is why somebody
+    would come here. The step that matters is the check: a key with a typo in it
+    otherwise shows up as a failed job later, when it looks like the agent is
+    broken rather than the key.
+    """
+    from . import api, config
+
+    say("A free key from Google. Three steps, in a browser:")
+    say(f"  1. open {GEMINI_PAGE}")
+    say("  2. sign in, then press 'Create API key'")
+    say("  3. copy the key it shows you")
+    say("")
+    api_key = ask("Paste the key here, then press Enter: ").strip()
+    if not api_key:
+        say("Nothing pasted; nothing changed.")
+        return 1
+    candidate = dict(config.DEFAULTS)
+    candidate["api_key"] = api_key
+    say("")
+    say(f"-- checking the key with {candidate['model']} ...")
+    import time
+
+    started = time.monotonic()
+    try:
+        answer = api.chat(candidate, [{"role": "user", "content": "Reply with the word ready."}],
+                          [], timeout=60, opener=opener)
+    except api.ApiError as exc:
+        say(f"That key did not work: {exc}")
+        say("Nothing was saved. The key can be made again at the address above.")
+        return 1
+    spent = time.monotonic() - started
+    path = config.save(candidate)
+    say(f"It works: answered in {spent:.1f}s. Saved to {path}, readable only by you.")
+    say("")
+    say("From here the folder and the commands' output go to Google, and nothing else does.")
+    return 0
+
+
 def run_update(dry_run=False):
     """Take the newest Cairn and install it.
 
@@ -180,6 +224,8 @@ def main(argv=None):
     parser.add_argument("--timeout", type=int, default=120, help="seconds one command may run (120)")
     parser.add_argument("--doctor", action="store_true", help="check the settings and the key")
     parser.add_argument("--update", action="store_true", help="take the newest version and install it")
+    parser.add_argument("--gemini", action="store_true",
+                        help="use Google's model with a free key")
     parser.add_argument("--local", action="store_true",
                         help="use a model on this machine: no account, no key")
     parser.add_argument("--setup", action="store_true", help="say where to talk and with which key")
@@ -190,9 +236,12 @@ def main(argv=None):
     # instructions, so it has to work as well as "cairn --local". Without this
     # the word became a task - the model was handed "local" and answered, very
     # reasonably, that it could not help with that.
-    if len(args.task) == 1 and args.task[0] in ("local", "setup", "doctor", "help", "update"):
+    if len(args.task) == 1 and args.task[0] in (
+            "local", "setup", "doctor", "help", "update", "gemini"):
         word = args.task.pop()
-        if word == "update":
+        if word == "gemini":
+            args.gemini = True
+        elif word == "update":
             args.update = True
         elif word == "local":
             args.local = True
@@ -206,6 +255,8 @@ def main(argv=None):
 
     if args.setup:
         return run_setup()
+    if args.gemini:
+        return run_gemini()
     if args.update:
         return run_update(dry_run=os.environ.get("CAIRN_UPDATE_DRY_RUN") == "1")
     if args.local:
