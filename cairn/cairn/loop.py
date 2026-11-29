@@ -70,6 +70,7 @@ Do the task with the tools. Do not describe what you would do - do it.
 - list, then read, before changing anything.
 - write sends a whole file; the person sees a diff and approves it.
 - To make a folder, write a file inside it.
+- Paths are relative to this folder: write Downloads, not /home/aliaz/Downloads.
 - Keep names exactly as the person spelled them.
 - Refuse anything outside the folder, and anything destructive, and say why.
 - Then answer in one or two short sentences. No headings, no lists.

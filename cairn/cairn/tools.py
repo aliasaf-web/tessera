@@ -58,14 +58,50 @@ class Tools:
         # small model was asked to make one.
         candidate = pathlib.Path(name.strip())
         if candidate.is_absolute():
-            raise ValueError(
-                f"{name} is an absolute path; give a path inside {self.root}")
+            # An absolute path that points inside this folder means exactly what
+            # it says, and models send them: "/home/aliaz/downloads", asked for
+            # the Downloads folder in the home folder, was refused for being
+            # absolute even though it was in the right place all along.
+            inside = candidate.resolve()
+            if inside != self.root and self.root not in inside.parents:
+                raise ValueError(
+                    f"{name} is outside {self.root}; give a path inside it, "
+                    f"like {self._nearest(name)}")
+            candidate = inside.relative_to(self.root)
         resolved = (self.root / candidate).resolve()
         if self.root != resolved and self.root not in resolved.parents:
             raise ValueError(f"{name} is outside {self.root}")
         if for_writing and resolved.is_dir():
             raise ValueError(f"{name} is a folder")
+        if not resolved.exists():
+            hint = self._did_you_mean(resolved)
+            if hint:
+                raise ValueError(f"there is no {self._show(resolved)}; {hint}")
         return resolved
+
+    def _did_you_mean(self, resolved):
+        """The name that exists, when only the capitalisation is wrong.
+
+        Linux is exact about names, and a model is not: "downloads" for
+        "Downloads" is a failure nobody learns anything from.
+        """
+        parent, wanted = resolved.parent, resolved.name
+        try:
+            names = [entry.name for entry in parent.iterdir()]
+        except OSError:
+            return None
+        for name in names:
+            if name.lower() == wanted.lower():
+                return f"did you mean {self._show(parent / name)}?"
+        return None
+
+    def _nearest(self, name):
+        """Something inside the folder to use as an example."""
+        try:
+            names = sorted(entry.name for entry in self.root.iterdir())
+        except OSError:
+            names = []
+        return names[0] if names else "."
 
     def _show(self, path):
         try:

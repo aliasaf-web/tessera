@@ -926,3 +926,38 @@ class WordsAsTheyAreWritten(unittest.TestCase):
         agent.run("what time is it")
         self.assertIn("It ", said)
         self.assertIn("noon.", said)
+
+
+class PathsThatMeanWhatTheySay(unittest.TestCase):
+    """An absolute path inside the folder is inside the folder.
+
+    Asked what was in the downloads folder, the model sent
+    /home/aliaz/downloads - correct in every respect - and was refused for being
+    absolute, then apologised to the person for something it had done right.
+    """
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="cairn-paths-")
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.root = pathlib.Path(self.folder)
+        (self.root / "Downloads").mkdir()
+        (self.root / "Downloads" / "one.pdf").write_text("x", encoding="utf-8")
+        self.tools = Tools(self.root, ask=lambda q: True, auto_approve=True)
+
+    def test_an_absolute_path_inside_the_folder_is_accepted(self):
+        answer = self.tools.call("list", {"path": str(self.root / "Downloads")})
+        self.assertIn("one.pdf", answer)
+
+    def test_an_absolute_path_outside_is_still_refused_with_an_example(self):
+        message = self.tools.call("list", {"path": "/etc"})
+        self.assertIn("outside", message)
+        self.assertIn("Downloads", message, "the example should be something that exists")
+
+    def test_the_wrong_capitalisation_is_named(self):
+        message = self.tools.call("list", {"path": "downloads"})
+        self.assertIn("did you mean Downloads", message)
+
+    def test_an_absolute_path_inside_can_be_written_to(self):
+        target = str(self.root / "Downloads" / "two.txt")
+        self.tools.call("write", {"path": target, "content": "y"})
+        self.assertTrue((self.root / "Downloads" / "two.txt").is_file())
