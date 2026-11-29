@@ -86,8 +86,17 @@ def main(argv=None):
 
     settings = config.load()
     if not settings["api_key"]:
-        print("Cairn has no key yet. Run 'cairn setup' once, or set CAIRN_API_KEY.")
-        return 2
+        # Started from the menu for the first time, with nobody to tell it about
+        # a command: asking the three questions here is the difference between
+        # an app that works and an app that says "run 'cairn setup'".
+        if sys.stdin.isatty():
+            print("Cairn needs one thing before it can think: where to ask, and a key.\n")
+            if run_setup() != 0:
+                return 2
+            settings = config.load()
+        if not settings["api_key"]:
+            print("Cairn has no key yet. Run 'cairn setup' once, or set CAIRN_API_KEY.")
+            return 2
 
     request = " ".join(args.task).strip()
     if not request:
