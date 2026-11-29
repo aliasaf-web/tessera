@@ -961,3 +961,34 @@ class PathsThatMeanWhatTheySay(unittest.TestCase):
         target = str(self.root / "Downloads" / "two.txt")
         self.tools.call("write", {"path": target, "content": "y"})
         self.assertTrue((self.root / "Downloads" / "two.txt").is_file())
+
+
+class SaidOnceNotTwice(unittest.TestCase):
+    """Streamed words are the answer; repeating them at the end is a stutter.
+
+    The first working listing of a folder ended with the same sentence twice on
+    screen - once as it streamed, once when the step finished.
+    """
+
+    def test_a_streamed_answer_is_not_printed_again(self):
+        said = []
+        def streaming(settings, messages, tools, timeout=None, on_text=None):
+            for word in ("One ", "file."):
+                on_text(word)
+            return {"content": "One file.", "tool_calls": []}
+        agent = loop.Agent({"model": "m"}, Tools(tempfile.mkdtemp(), ask=lambda q: True,
+                                                 auto_approve=True), say=said.append, chat=streaming)
+        agent.run("what is there")
+        joined = "|".join(said)
+        # The pieces, once each - and no whole sentence printed afterwards.
+        self.assertEqual(joined.count("One "), 1, joined)
+        self.assertEqual(joined.count("file."), 1, joined)
+        self.assertNotIn("One file.", said, joined)
+
+    def test_an_answer_that_was_not_streamed_is_printed_once(self):
+        said = []
+        provider = FakeProvider([{"content": "No tools needed.", "tool_calls": []}])
+        agent = loop.Agent({"model": "m"}, Tools(tempfile.mkdtemp(), ask=lambda q: True,
+                                                 auto_approve=True), say=said.append, chat=provider)
+        agent.run("hello")
+        self.assertEqual("|".join(said).count("No tools needed."), 1)

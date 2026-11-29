@@ -191,7 +191,9 @@ class Agent:
             self.say(f"-- answered in {spent:.0f}s")
         calls = message.get("tool_calls") or []
         text = message.get("content") or ""
-        if text.strip() and not calls:
+        if text.strip() and not calls and not piece.written:
+            # Already on the screen, word by word; saying it again is how one
+            # answer came out twice.
             self.say(text.strip())
         if not calls:
             self.messages.append({"role": "assistant", "content": text})
