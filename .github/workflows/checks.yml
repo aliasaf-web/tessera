@@ -170,6 +170,74 @@ jobs:
         if: failure()
         run: python3 tools/ci-annotate.py "${RUNNER_TEMP:-/tmp}"/*.log
 
+  # The three fuzz harnesses, actually run. They have been built and driven over
+  # a fixed pile of junk by `tests/test_fuzz.py` since they were written - which
+  # proves they compile and do not crash on what somebody thought of - but
+  # libFuzzer itself has only ever been run by hand, by whoever last read
+  # CONTRIBUTING.md. A harness nobody runs is a comment.
+  #
+  # A minute each, not an hour: the point of a run per pull request is that the
+  # corpus keeps moving and a new crash shows up on the change that caused it.
+  # Deeper runs belong on a schedule, and would belong here the day somebody
+  # asks for one.
+  fuzz:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install what the fuzzers need
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates clang meson \
+            ninja-build pkg-config libwlroots-0.18-dev libwayland-dev wayland-protocols \
+            libxkbcommon-dev libinput-dev libpixman-1-dev libcairo2-dev libpango1.0-dev \
+            libdrm-dev libsystemd-dev libpam0g-dev libxcb1-dev libxcb-icccm4-dev \
+            libxcb-ewmh-dev
+
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8  # v7.0.1
+
+      - name: Build the harnesses with Clang and libFuzzer
+        run: |
+          CC=clang meson setup build-fuzz compositor -Dfuzz=true \
+            -Dc_args='-fsanitize=fuzzer-no-link,address' \
+            -Dc_link_args='-fsanitize=fuzzer,address' 2>&1 \
+            | tee "${RUNNER_TEMP:-/tmp}/fuzz.log"
+          ninja -C build-fuzz 2>&1 | tee -a "${RUNNER_TEMP:-/tmp}/fuzz.log"
+
+      # Each harness gets a corpus of its own. It is not cached between runs on
+      # purpose: caching means naming an action by a moving tag, and this tree
+      # pins those to commits for a reason. Three minutes a pull request is
+      # cheap; an unpinned action in a workflow that reads every pull request
+      # is not.
+      - name: Run each harness for a minute
+        run: |
+          log="${RUNNER_TEMP:-/tmp}/fuzz.log"
+          mkdir -p corpus/config corpus/json corpus/buf
+          # The real settings file is the best seed there is for the parser.
+          cp data/config corpus/config/0001-real-config
+          status=0
+          for target in config json buf; do
+            echo "== fuzz-$target, 60 seconds ==" | tee -a "$log"
+            if ! ./build-fuzz/fuzz-$target -max_total_time=60 -rss_limit_mb=4096 \
+                -artifact_prefix="${RUNNER_TEMP:-/tmp}/crash-$target-" \
+                "corpus/$target" >"${RUNNER_TEMP:-/tmp}/fuzz-$target.out" 2>&1; then
+              status=1
+              echo "fuzz-$target stopped early; the end of what it printed:" | tee -a "$log"
+              tail -n 40 "${RUNNER_TEMP:-/tmp}/fuzz-$target.out" | tee -a "$log"
+            else
+              grep -E "^Done [0-9]+ runs|stat::number_of_executed_units" \
+                "${RUNNER_TEMP:-/tmp}/fuzz-$target.out" | tail -n 2 | tee -a "$log"
+            fi
+          done
+          exit "$status"
+
+      - name: Put the failure on the check run
+        if: failure()
+        run: python3 tools/ci-annotate.py "${RUNNER_TEMP:-/tmp}"/*.log
+
   # The same helper tests again with the sanitizers on: the buffer work in
   # ipc.c and switcher.c, the config file and the idle timer are where writing
   # past the end of something was ever possible, and none of it is visible to
