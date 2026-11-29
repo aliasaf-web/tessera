@@ -387,3 +387,49 @@ class WhatTheLocalModelsSend(unittest.TestCase):
                            say=said.append, chat=provider)
         self.assertEqual(agent.run("look"), 0)
         self.assertIn("gave up cleanly", said[-1])
+
+
+class ASessionRatherThanAnAnswer(unittest.TestCase):
+    """The window stays open between instructions.
+
+    A model that answers with a sentence and no action used to end the program,
+    so the window closed and the person saw a crash that was not one. "hello"
+    was the whole of that bug.
+    """
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="cairn-session-")
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.said = []
+
+    def test_a_reply_with_no_action_is_a_turn_not_the_end(self):
+        script = [
+            {"content": "hello", "tool_calls": []},
+            {"content": "", "tool_calls": [call("list", path=".")]},
+            {"content": "", "tool_calls": [call("finish", summary="looked")]},
+        ]
+        provider = FakeProvider(script)
+        tools = Tools(pathlib.Path(self.folder), ask=lambda q: True, auto_approve=True)
+        agent = loop.Agent({"model": "m", "base_url": "u", "api_key": "k"},
+                           tools, say=self.said.append, chat=provider)
+        asked = []
+
+        def next_request():
+            asked.append(True)
+            return "now look around" if len(asked) == 1 else None
+
+        self.assertEqual(agent.run_session("hi", next_request), 0)
+        self.assertIn("hello", self.said)
+        # The second instruction was given with the first answer still in context.
+        last = provider.seen[-1]
+        self.assertTrue(any(m.get("content") == "hello" for m in last))
+        self.assertTrue(any(m.get("content") == "now look around" for m in last))
+        self.assertIn("looked", "\\n".join(self.said))
+
+    def test_an_empty_line_leaves(self):
+        provider = FakeProvider([{"content": "done talking", "tool_calls": []}])
+        tools = Tools(pathlib.Path(self.folder), ask=lambda q: True, auto_approve=True)
+        agent = loop.Agent({"model": "m", "base_url": "u", "api_key": "k"},
+                           tools, say=self.said.append, chat=provider)
+        self.assertEqual(agent.run_session("hi", lambda: ""), 0)
+        self.assertEqual(len(provider.script), 0)

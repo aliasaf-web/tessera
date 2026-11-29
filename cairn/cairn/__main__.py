@@ -127,6 +127,7 @@ def main(argv=None):
     parser.add_argument("--yes", action="store_true",
                         help="do not ask before writing files or running commands")
     parser.add_argument("--steps", type=int, default=25, help="most steps before stopping (25)")
+    parser.add_argument("--once", action="store_true", help="one instruction, then leave")
     parser.add_argument("--timeout", type=int, default=120, help="seconds one command may run (120)")
     parser.add_argument("--doctor", action="store_true", help="check the settings and the key")
     parser.add_argument("--local", action="store_true",
@@ -172,8 +173,20 @@ def main(argv=None):
     print(f"working in {os.getcwd()}")
     tools = Tools(os.getcwd(), ask=ask_on_terminal, auto_approve=args.yes, timeout=args.timeout)
     agent = loop.Agent(settings, tools, say=print, max_steps=args.steps)
+
+    def next_request():
+        print()
+        try:
+            line = input("What next? (empty line or Ctrl+D to leave) ")
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return None
+        return line
+
     try:
-        return agent.run(request)
+        if args.once:
+            return agent.run(request)
+        return agent.run_session(request, next_request)
     except api.ApiError as exc:
         print(f"\nStopped: {exc}")
         return 1

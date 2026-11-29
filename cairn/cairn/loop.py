@@ -167,6 +167,40 @@ class Agent:
         lines = str(text).splitlines() or [""]
         return "\n".join("   " + line for line in lines)
 
+    def run_turn(self):
+        """Steps until the model says something instead of acting.
+
+        One answer is not the end of a session: a model may reply with a
+        sentence and no action, which is a turn, not a finished job.
+        """
+        for _ in range(self.max_steps):
+            if self.step() is not None:
+                return
+        self.say(f"\n== stopped after {self.max_steps} steps without finishing")
+        raise Finished(f"stopped after {self.max_steps} steps")
+
+    def run_session(self, request, next_request, max_turns=40):
+        """A conversation: each answer is followed by another instruction.
+
+        This is what a window needs. Ending the program after the first reply -
+        which is what it used to do - means a model that answers "hello" closes
+        the window, and the person sees a program that crashed.
+        """
+        from .tools import Finished
+
+        self.start(request)
+        for _ in range(max_turns):
+            try:
+                self.run_turn()
+            except Finished as done:
+                self.say("\n== " + done.summary)
+                return 0
+            line = next_request()
+            if line is None or not line.strip():
+                return 0
+            self.messages.append({"role": "user", "content": line.strip()})
+        return 0
+
     def run(self, request):
         """Asks until the model finishes, or the step limit is reached."""
         import os
