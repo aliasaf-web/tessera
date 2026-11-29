@@ -10,9 +10,11 @@ is done. A fake provider makes those answers exact.
 import json
 import os
 import pathlib
+import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
@@ -263,7 +265,7 @@ class OpeningFromTheMenu(unittest.TestCase):
         done = subprocess.run([str(self.root / "packaging" / "cairn-window")],
                               capture_output=True, text=True, env=environment, timeout=30)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(calls.read_text(encoding="utf-8").strip(), "-e /usr/bin/cairn")
+        self.assertEqual(calls.read_text(encoding="utf-8").strip(), "-e /usr/bin/cairn-run")
 
         empty = pathlib.Path(folder) / "empty"
         empty.mkdir()
@@ -272,3 +274,65 @@ class OpeningFromTheMenu(unittest.TestCase):
                               env={"PATH": str(empty), "HOME": folder}, timeout=30)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("needs a terminal", done.stderr)
+
+
+class AModelOnThisMachine(unittest.TestCase):
+    """No account, no key: the model is a process on the same computer.
+
+    What can be tested without one is the finding of it - that an address with
+    nothing behind it produces instructions rather than a stack trace, and that
+    a service which answers decides the model name, rather than the name being
+    assumed and being wrong.
+    """
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="cairn-local-")
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        patcher = unittest.mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": self.folder})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def serve(self, payload):
+        import http.server
+        import threading
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = json.dumps(payload).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}/v1"
+
+    def test_with_no_service_it_gives_instructions_not_an_error(self):
+        from cairn import __main__ as cli, config
+        with unittest.mock.patch.object(
+                config, "LOCAL", dict(config.LOCAL, base_url="http://127.0.0.1:9/v1")):
+            self.assertEqual(cli.run_local(), 1)
+            self.assertFalse(config.config_path().exists(), "a config was written anyway")
+
+    def test_a_service_that_answers_decides_the_model(self):
+        from cairn import __main__ as cli, config
+        address = self.serve({"data": [{"id": "llama3.2:1b"}, {"id": "other"}]})
+        with unittest.mock.patch.object(
+                config, "LOCAL", dict(config.LOCAL, base_url=address)):
+            self.assertEqual(cli.run_local(), 0)
+            saved = json.loads(config.config_path().read_text(encoding="utf-8"))
+        self.assertEqual(saved["model"], "llama3.2:1b")
+        self.assertEqual(saved["base_url"], address)
+        self.assertTrue(config.is_local(saved["base_url"]))
+
+    def test_this_machine_needs_no_key(self):
+        from cairn import config
+        self.assertTrue(config.is_local("http://127.0.0.1:11434/v1"))
+        self.assertTrue(config.is_local("http://localhost:8080/v1"))
+        self.assertFalse(config.is_local("https://api.openai.com/v1"))

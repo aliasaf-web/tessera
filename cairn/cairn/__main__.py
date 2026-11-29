@@ -47,10 +47,64 @@ def run_setup():
     return 0
 
 
+def probe_local(base_url, timeout=3):
+    """The models an already-running local service offers, or None if none is.
+
+    Asking rather than assuming: whichever model was pulled is the one to use,
+    and an address that answers with a list is proof the service is there.
+    """
+    import json
+    import urllib.error
+    import urllib.request
+
+    address = base_url.rstrip("/") + "/models"
+    try:
+        with urllib.request.urlopen(address, timeout=timeout) as answer:
+            payload = json.loads(answer.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    models = [entry.get("id") for entry in payload.get("data", [])
+              if isinstance(entry, dict) and entry.get("id")]
+    return models or []
+
+
+def run_local():
+    """Use a model on this machine: no account, no key, no internet."""
+    settings = dict(config.DEFAULTS)
+    settings.update(config.LOCAL)
+    models = probe_local(settings["base_url"])
+    if models is None:
+        print("There is no model service running on this machine yet.\n")
+        print("Install Ollama - one line, and it runs models offline:")
+        print("    curl -fsSL https://ollama.com/install.sh | sh\n")
+        print("Then take a small model that fits in memory:")
+        print("    ollama pull qwen2.5:0.5b\n")
+        print("Then run 'cairn local' again and it will find it by itself.")
+        return 1
+    if models:
+        settings["model"] = models[0]
+        print(f"found: {', '.join(models[:5])}")
+    else:
+        print("the service is running but has no model pulled; using "
+              f"{settings['model']} (ollama pull {settings['model']})")
+    path = config.save(settings)
+    print(f"\nUsing {settings['model']} at {settings['base_url']}")
+    print(f"Saved to {path}. No key, no account, nothing leaves this machine.")
+    return 0
+
+
 def run_doctor():
     settings = config.load()
     print(f"address: {settings['base_url']}")
     print(f"model:   {settings['model']}")
+    if config.is_local(settings["base_url"]):
+        print("key:     none needed, this is a model on this machine")
+        models = probe_local(settings["base_url"])
+        if models is None:
+            print("\nNothing is answering there. Start ollama, or run 'cairn local'.")
+            return 1
+        print(f"models:  {', '.join(models) if models else 'none pulled yet'}")
+        return 0
     print(f"key:     {'set, ' + str(len(settings['api_key'])) + ' characters' if settings['api_key'] else 'MISSING'}")
     if not settings["api_key"]:
         print("\nNo key yet. Run 'cairn setup' once.")
@@ -75,16 +129,22 @@ def main(argv=None):
     parser.add_argument("--steps", type=int, default=25, help="most steps before stopping (25)")
     parser.add_argument("--timeout", type=int, default=120, help="seconds one command may run (120)")
     parser.add_argument("--doctor", action="store_true", help="check the settings and the key")
+    parser.add_argument("--local", action="store_true",
+                        help="use a model on this machine: no account, no key")
     parser.add_argument("--setup", action="store_true", help="say where to talk and with which key")
     parser.add_argument("--version", action="version", version="cairn 0.1.0")
     args = parser.parse_args(argv)
 
     if args.setup:
         return run_setup()
+    if args.local:
+        return run_local()
     if args.doctor:
         return run_doctor()
 
     settings = config.load()
+    if not settings["api_key"] and config.is_local(settings["base_url"]):
+        settings["api_key"] = "local"
     if not settings["api_key"]:
         # Started from the menu for the first time, with nobody to tell it about
         # a command: asking the three questions here is the difference between

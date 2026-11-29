@@ -11,20 +11,20 @@ set -u
 
 # $CAIRN_TERMINAL names one to use, with the flags the person knows it takes.
 if [ -n "${CAIRN_TERMINAL:-}" ]; then
-	exec $CAIRN_TERMINAL -e /usr/bin/cairn
+	exec $CAIRN_TERMINAL -e /usr/bin/cairn-run
 fi
 
 for term in termia foot kgx xterm konsole alacritty kitty urxvt x-terminal-emulator gnome-terminal; do
 	command -v "$term" >/dev/null 2>&1 || continue
 	case "$term" in
 	gnome-terminal|kgx)
-		exec "$term" -- /usr/bin/cairn ;;
+		exec "$term" -- /usr/bin/cairn-run ;;
 	*)
-		exec "$term" -e /usr/bin/cairn ;;
+		exec "$term" -e /usr/bin/cairn-run ;;
 	esac
 done
 
-message="Cairn needs a terminal window and none of the usual ones is installed. Install one (foot or xterm), or run /usr/bin/cairn inside any terminal."
+message="Cairn needs a terminal window and none of the usual ones is installed. Install one (foot or xterm), or run /usr/bin/cairn-run inside any terminal."
 if command -v notify-send >/dev/null 2>&1; then
 	notify-send "Cairn" "$message" || true
 fi

@@ -20,6 +20,20 @@ DEFAULTS = {
 }
 
 
+# A model running on this same machine. Ollama speaks the same OpenAI-compatible
+# shape as everybody else, on its own port, and needs no account of any kind.
+LOCAL = {
+    "base_url": "http://127.0.0.1:11434/v1",
+    "model": "qwen2.5:0.5b",
+    "api_key": "local",
+}
+
+
+def is_local(base_url):
+    """True when the address is this machine, where no key means anything."""
+    return any(host in base_url for host in ("127.0.0.1", "localhost", "::1"))
+
+
 def config_path():
     base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(
         os.path.expanduser("~"), ".config")
