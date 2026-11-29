@@ -1,45 +1,23 @@
 # Cairn
 
-A small agent that works on the computer it is started on. You say what you
-want in one line; it reads files, writes files and runs commands in the folder
-you started it in, asking before each change.
+An agent that works on your own computer, in the folder you start it in. It reads
+and writes files, runs commands, shows you every change and asks before making
+it. One window, one box to type in, no account needed.
 
-It is not a chat window bolted onto a model. It is the loop that matters: look,
-change one thing, check the result, then the next thing — and say plainly when
-something cannot be done rather than claiming it was.
+Install the `.deb`, then click **Cairn** in your menu. **Update Cairn** in the
+same menu installs the newest version.
 
-## What it needs
+## The three ways it can think
 
-One address, one model, one key. `cairn setup` asks for the three and keeps them
-in `~/.config/cairn/config.json`, readable by you alone. A free key from
-<https://aistudio.google.com> works with the default address; OpenAI, Groq,
-OpenRouter and a llama.cpp server on your own machine all use the same
-OpenAI-compatible shape.
+`cairn setup` asks one question:
 
-```sh
-cairn setup     # once
-cairn doctor    # check the key answers
-cairn           # then just say what you want
-```
-
-## What it knows before you ask
-
-Put a `CAIRN.md` (or `AGENTS.md`) in a folder and Cairn reads it at the start of
-every session, as part of what it is told. That is where the things a listing
-cannot show belong: what the project is, how it is built, what is broken, what
-not to touch. Without it, a small model works all of that out from file names —
-and works it out wrong.
-
-```markdown
-# This folder
-
-A Wayland desktop for old laptops. Build: `meson setup build && ninja -C build`.
-The panel lives in shell/, the compositor in compositor/. Do not edit data/.
-Known broken: keyboard shortcuts in a real session.
-```
-
-Keep it short. It is read every time, and it takes the place of reading the
-project.
+1. **A model on this machine** - no account, no key, nothing leaves the computer.
+   Needs [ollama](https://ollama.com) and a small model; on a laptop without a
+   graphics card an answer takes about ten seconds and a file job about a minute.
+2. **Google's model** - a free key from `aistudio.google.com`, answers in a
+   second or two, and sends only the folder and the commands' output to Google.
+3. **Something else** - any address that speaks the OpenAI shape, including a
+   `llama.cpp` server of your own.
 
 ## What it will and will not do
 

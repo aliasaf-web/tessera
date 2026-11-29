@@ -24,27 +24,53 @@ def ask_on_terminal(question):
     return answer.strip().lower() in ("y", "yes")
 
 
-def run_setup():
+def run_setup(ask=input, say=print):
+    """One question, then the rest is done for you.
+
+    Three prompts in a row invited answers in the wrong order - the model's name
+    went where the address belongs, twice - so the choice is now a list, and
+    whatever is picked does the rest itself.
+    """
     settings = config.load()
-    print("Cairn needs three things once. Press Enter to keep what is shown.\n")
-    print("Address of the model service:")
-    print("  Google (free key from aistudio.google.com): "
-          "https://generativelanguage.googleapis.com/v1beta/openai")
-    print("  OpenAI:  https://api.openai.com/v1")
-    print("  On this machine (llama.cpp): http://127.0.0.1:8080/v1")
-    for key, label in (("base_url", "Address"), ("model", "Model"), ("api_key", "API key")):
-        shown = settings[key] if key != "api_key" else ("(kept)" if settings[key] else "")
-        try:
-            answer = input(f"{label} [{shown}]: ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
+    here = probe_local(config.LOCAL["base_url"])
+    say("How should Cairn think?\n")
+    say("  1) a model on this machine - no account, no key, nothing leaves it")
+    if here:
+        say(f"     (found already: {', '.join(here[:4])})")
+    else:
+        say("     (nothing found yet; this explains how to install ollama)")
+    say("  2) Google's model - a free key from aistudio.google.com")
+    say("  3) something else - you type the address and the model's name")
+    say("")
+    try:
+        answer = ask(f"Which one? [1] ").strip()
+    except (EOFError, KeyboardInterrupt):
+        say("")
+        return 1
+    if answer in ("", "1"):
+        return run_local()
+    if answer == "2":
+        return run_gemini(ask=ask, say=say)
+    if answer == "3":
+        say("")
+        for key, label in (("base_url", "Address"), ("model", "Model"), ("api_key", "API key")):
+            shown = settings[key] if key != "api_key" else ("(kept)" if settings[key] else "")
+            try:
+                given = ask(f"{label} [{shown}]: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                say("")
+                return 1
+            if given:
+                settings[key] = given
+        if not config.looks_like_address(settings.get("base_url", "")):
+            say(f"That address is not one: {settings.get('base_url')!r}")
+            say("It should start with http:// or https:// - nothing was saved.")
             return 1
-        if answer:
-            settings[key] = answer
-    path = config.save(settings)
-    print(f"\nSaved to {path}, readable only by you.")
-    print("Check it with: cairn doctor")
-    return 0
+        path = config.save(settings)
+        say(f"\nSaved to {path}, readable only by you.")
+        return 0
+    say("That is not one of the choices; nothing was changed.")
+    return 1
 
 
 def probe_local(base_url, timeout=3):
@@ -233,29 +259,54 @@ def run_update(dry_run=False):
 
 
 def run_doctor():
+    """Everything Cairn depends on, and the one command to run if one is wrong."""
+    problems = []
+    print(f"cairn     {__version__}")
+    print(f"settings  {config.config_path()}")
     settings = config.load()
-    print(f"address: {settings['base_url']}")
-    print(f"model:   {settings['model']}")
-    if config.is_local(settings["base_url"]):
-        print("key:     none needed, this is a model on this machine")
-        models = probe_local(settings["base_url"])
-        if models is None:
-            print("\nNothing is answering there. Start ollama, or run 'cairn local'.")
-            return 1
-        print(f"models:  {', '.join(models) if models else 'none pulled yet'}")
-        return 0
-    print(f"key:     {'set, ' + str(len(settings['api_key'])) + ' characters' if settings['api_key'] else 'MISSING'}")
-    if not settings["api_key"]:
-        print("\nNo key yet. Run 'cairn setup' once.")
+    address = settings.get("base_url", "")
+    print(f"address   {address}")
+    print(f"model     {settings.get('model')}")
+    if not config.looks_like_address(address):
+        print("\nThat address is not a web address. Run 'cairn setup' and pick one.")
         return 1
+
+    if config.is_local(address):
+        print("key       not needed, this is a model on this machine")
+        models = probe_local(address)
+        if models is None:
+            print("\nNothing is answering there. Start ollama with:")
+            print("    sudo systemctl start ollama")
+            print("or point Cairn somewhere else with 'cairn setup'.")
+            return 1
+        print(f"models    {', '.join(models) if models else 'none pulled yet'}")
+        if models and settings.get("model") not in models:
+            print(f"\n{settings.get('model')} is not in that list. Run 'cairn local',")
+            print("which tries each model and keeps one that answers.")
+            problems.append("model")
+    else:
+        has_key = bool(settings.get("api_key"))
+        print(f"key       {'set, ' + str(len(settings['api_key'])) + ' characters' if has_key else 'MISSING'}")
+        if not has_key:
+            print("\nNo key set. Run 'cairn gemini' to add a free one.")
+            return 1
+
+    print("\nasking it for one word ...")
     try:
-        message = api.chat(settings, [{"role": "user", "content": "Reply with the single word: ready"}],
-                           tools=[], timeout=60)
+        answer = api.chat(settings, [{"role": "user", "content": "Reply with the single word: ready"}],
+                          tools=[], timeout=180)
     except api.ApiError as exc:
         print(f"\nIt did not answer: {exc}")
         return 1
-    print(f"\nIt answered: {(message.get('content') or '').strip()[:200] or '(nothing)'}")
-    return 0
+    reply = (answer.get("content") or "").strip()[:200]
+    print(f"it answered: {reply or '(nothing, which is not an error by itself)'}")
+
+    folder = os.getcwd()
+    print(f"\nfolder    {folder}")
+    name, text = loop.find_memory(folder)
+    print(f"notes     {name + ' (' + str(len(text.splitlines())) + ' lines)' if name else 'none in this folder'}")
+    print("\nEverything it needs is here. Start it with: cairn")
+    return 0 if not problems else 1
 
 
 def main(argv=None):
