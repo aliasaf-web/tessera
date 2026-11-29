@@ -138,6 +138,22 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version=f"cairn {__version__}")
     args = parser.parse_args(argv)
 
+    # The words people type, as opposed to the flags: "cairn local" was in the
+    # instructions, so it has to work as well as "cairn --local". Without this
+    # the word became a task - the model was handed "local" and answered, very
+    # reasonably, that it could not help with that.
+    if len(args.task) == 1 and args.task[0] in ("local", "setup", "doctor", "help"):
+        word = args.task.pop()
+        if word == "local":
+            args.local = True
+        elif word == "setup":
+            args.setup = True
+        elif word == "doctor":
+            args.doctor = True
+        else:
+            parser.print_help()
+            return 0
+
     if args.setup:
         return run_setup()
     if args.local:

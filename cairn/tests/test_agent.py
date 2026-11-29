@@ -523,3 +523,31 @@ class TheBiggestModelPresent(unittest.TestCase):
 
         models = ["qwen2.5:0.5b", "qwen2.5:3b", "llama3.2:1b"]
         self.assertEqual(sorted(models, key=size, reverse=True)[0], "qwen2.5:3b")
+
+
+class TheWordsPeopleType(unittest.TestCase):
+    """`cairn local` has to mean what the instructions said it means.
+
+    It was written as `--local`, and the word without dashes became a task: the
+    model was asked to do "local" and answered that it could not help with that,
+    which is a fine answer to a question nobody meant to ask.
+    """
+
+    def test_local_setup_and_doctor_work_as_words(self):
+        from cairn import __main__ as cli
+        with unittest.mock.patch.object(cli, "run_local", return_value=0) as local:
+            self.assertEqual(cli.main(["local"]), 0)
+            local.assert_called_once()
+        with unittest.mock.patch.object(cli, "run_setup", return_value=0) as setup:
+            self.assertEqual(cli.main(["setup"]), 0)
+            setup.assert_called_once()
+        with unittest.mock.patch.object(cli, "run_doctor", return_value=0) as doctor:
+            self.assertEqual(cli.main(["doctor"]), 0)
+            doctor.assert_called_once()
+
+    def test_the_word_in_a_sentence_is_still_a_task(self):
+        from cairn import __main__ as cli
+        with unittest.mock.patch.object(cli, "run_local", return_value=0) as local:
+            with unittest.mock.patch("builtins.input", return_value=""):
+                cli.main(["check", "this", "local", "copy"])
+            local.assert_not_called()
