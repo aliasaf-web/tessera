@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Cairn
+Comment=Ask an agent to work on a folder on this computer
+Exec=cairn-window
+Terminal=false
+Icon=utilities-terminal
+Categories=Development;Utility;

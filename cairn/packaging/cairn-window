@@ -1,0 +1,39 @@
+#!/bin/sh
+# Opens Cairn in a terminal window.
+#
+# A desktop entry marked Terminal=true asks the desktop to supply a terminal,
+# and a launcher that does not honour it starts Cairn with nowhere to draw: the
+# window never appears and the failure reads as "could not open". So the
+# terminal is asked for here, from the machine, the same way the address of the
+# model is asked for rather than assumed.
+
+set -u
+
+# Arguments are passed through, so the menu can hold more than one entry:
+# "Update Cairn" runs the same program with "update" after it.
+target="/usr/bin/cairn-run"
+for argument in "$@"; do
+	target="$target $argument"
+done
+
+# $CAIRN_TERMINAL names one to use, with the flags the person knows it takes.
+if [ -n "${CAIRN_TERMINAL:-}" ]; then
+	exec $CAIRN_TERMINAL -e $target
+fi
+
+for term in termia foot kgx xterm konsole alacritty kitty urxvt x-terminal-emulator gnome-terminal; do
+	command -v "$term" >/dev/null 2>&1 || continue
+	case "$term" in
+	gnome-terminal|kgx)
+		exec "$term" -- $target ;;
+	*)
+		exec "$term" -e $target ;;
+	esac
+done
+
+message="Cairn needs a terminal window and none of the usual ones is installed. Install one (foot or xterm), or run /usr/bin/cairn-run inside any terminal."
+if command -v notify-send >/dev/null 2>&1; then
+	notify-send "Cairn" "$message" || true
+fi
+echo "$message" >&2
+exit 1

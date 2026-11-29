@@ -1,0 +1,14 @@
+Package: cairn
+Version: @VERSION@
+Architecture: all
+Maintainer: Cairn <https://github.com/aliasaf-web/tessera>
+Depends: python3 (>= 3.9)
+Section: utils
+Priority: optional
+Description: a small agent that works on this computer
+ Cairn runs in a folder and does what you ask in one line: it reads files,
+ writes files and runs commands, showing each change and asking first.
+ .
+ It talks to any OpenAI-compatible model service - a free Google key, OpenAI,
+ Groq, OpenRouter, or a llama.cpp server on this machine - and keeps its
+ settings in ~/.config/cairn/config.json, readable by its owner only.

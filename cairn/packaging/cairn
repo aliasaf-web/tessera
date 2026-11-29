@@ -1,0 +1,4 @@
+#!/bin/sh
+# The command people run. Kept as a script rather than a symlink so that the
+# module is found where Debian puts Python packages, whatever the interpreter is.
+exec /usr/bin/python3 -m cairn "$@"

@@ -1,3 +1,7 @@
 compositor/build/
 __pycache__/
 *.pyc
+
+# Packages and archives are built, not versioned.
+*.deb
+*.bundle

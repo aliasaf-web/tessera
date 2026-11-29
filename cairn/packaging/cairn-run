@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs Cairn, and keeps the window open when it stops with something to say.
+#
+# Without this the window vanishes the moment Cairn exits, so the sentence
+# explaining what happened ("there is no model on this machine yet") disappears
+# with it - and a window that closes by itself reads as a program that is
+# broken rather than one that is waiting for you.
+/usr/bin/cairn "$@"
+status=$?
+if [ "$status" -ne 0 ] && [ -t 0 ]; then
+	echo
+	printf 'Press Enter to close this window. '
+	read -r _ || true
+fi
+exit "$status"
