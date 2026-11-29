@@ -4,7 +4,7 @@ import argparse
 import os
 import sys
 
-from . import api, config, loop
+from . import __version__, api, config, loop
 from .tools import Finished, Tools
 
 
@@ -132,7 +132,7 @@ def main(argv=None):
     parser.add_argument("--local", action="store_true",
                         help="use a model on this machine: no account, no key")
     parser.add_argument("--setup", action="store_true", help="say where to talk and with which key")
-    parser.add_argument("--version", action="version", version="cairn 0.1.0")
+    parser.add_argument("--version", action="version", version=f"cairn {__version__}")
     args = parser.parse_args(argv)
 
     if args.setup:

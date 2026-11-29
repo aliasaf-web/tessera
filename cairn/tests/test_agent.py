@@ -336,3 +336,54 @@ class AModelOnThisMachine(unittest.TestCase):
         self.assertTrue(config.is_local("http://127.0.0.1:11434/v1"))
         self.assertTrue(config.is_local("http://localhost:8080/v1"))
         self.assertFalse(config.is_local("https://api.openai.com/v1"))
+
+
+class WhatTheLocalModelsSend(unittest.TestCase):
+    """The shapes a server on this machine actually sends.
+
+    Ollama returns `arguments` as an object where OpenAI returns a string of
+    JSON. Reading only one of those is a crash on the first tool call, which is
+    what happened the first time a local model was used - and it took the window
+    with it, so there was no message to read.
+    """
+
+    def test_arguments_as_an_object_are_understood(self):
+        folder = tempfile.mkdtemp(prefix="cairn-shape-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        tools = Tools(pathlib.Path(folder), ask=lambda q: True, auto_approve=True)
+        answer = tools.call("write", {"path": "a.txt", "content": "hello"})
+        self.assertIn("wrote a.txt", answer)
+        self.assertEqual((pathlib.Path(folder) / "a.txt").read_text(encoding="utf-8"), "hello")
+
+    def test_a_crash_is_reported_and_not_thrown(self):
+        said = []
+        provider = FakeProvider([
+            {"content": "", "tool_calls": [{"id": "1", "type": "function",
+                                            "function": {"name": "list",
+                                                         "arguments": "{not json"}}]},
+        ])
+
+        class Exploding:
+            def call(self, name, arguments):
+                raise RuntimeError("the model sent nonsense")
+
+        agent = loop.Agent({"model": "m", "base_url": "u", "api_key": "k"},
+                           Exploding(), say=said.append, chat=provider)
+        self.assertEqual(agent.run("do it"), 1)
+        self.assertIn("Cairn stopped: RuntimeError: the model sent nonsense", "\n".join(said))
+
+    def test_bad_json_arguments_do_not_stop_the_run(self):
+        folder = tempfile.mkdtemp(prefix="cairn-shape-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        said = []
+        provider = FakeProvider([
+            {"content": "", "tool_calls": [{"id": "1", "type": "function",
+                                            "function": {"name": "list",
+                                                         "arguments": "{not json"}}]},
+            {"content": "", "tool_calls": [call("finish", summary="gave up cleanly")]},
+        ])
+        agent = loop.Agent({"model": "m", "base_url": "u", "api_key": "k"},
+                           Tools(pathlib.Path(folder), ask=lambda q: True, auto_approve=True),
+                           say=said.append, chat=provider)
+        self.assertEqual(agent.run("look"), 0)
+        self.assertIn("gave up cleanly", said[-1])

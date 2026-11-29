@@ -128,10 +128,18 @@ class Agent:
         for call in calls:
             function = call.get("function") or {}
             name = function.get("name", "")
-            try:
-                arguments = json.loads(function.get("arguments") or "{}")
-            except ValueError:
-                arguments = {}
+            # Providers disagree about this one field: the OpenAI shape is a
+            # string of JSON, and some servers - Ollama among them - hand back
+            # the object itself. Both are accepted, because a difference in a
+            # field neither of us cares about should not be a crash.
+            raw = function.get("arguments")
+            if isinstance(raw, dict):
+                arguments = raw
+            else:
+                try:
+                    arguments = json.loads(raw or "{}")
+                except (ValueError, TypeError):
+                    arguments = {}
             if not isinstance(arguments, dict):
                 arguments = {}
             self.say(f"\n-- {name} {self._short(arguments)}")
@@ -161,6 +169,9 @@ class Agent:
 
     def run(self, request):
         """Asks until the model finishes, or the step limit is reached."""
+        import os
+        import traceback
+
         from .tools import Finished
 
         self.start(request)
@@ -171,5 +182,18 @@ class Agent:
             except Finished as done:
                 self.say("\n== " + done.summary)
                 return 0
+            except KeyboardInterrupt:
+                raise
+            except Exception as exc:  # noqa: BLE001 - the last resort, and it says so
+                # A crash here used to take the window with it, leaving the
+                # person with no idea what happened. Now the reason is the last
+                # thing on the screen, and the traceback is one variable away for
+                # whoever is fixing it.
+                self.say(f"\n== Cairn stopped: {type(exc).__name__}: {exc}")
+                if os.environ.get("CAIRN_TRACEBACK"):
+                    self.say(traceback.format_exc())
+                else:
+                    self.say("   (set CAIRN_TRACEBACK=1 for the details)")
+                return 1
         self.say(f"\n== stopped after {self.max_steps} steps without finishing")
         return 1
