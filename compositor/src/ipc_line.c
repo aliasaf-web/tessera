@@ -5,8 +5,13 @@
 enum ipc_line_result ipc_line_next(const char *buf, size_t len,
 		struct ipc_line_split *split, char *out, size_t out_size,
 		size_t *consumed) {
+	/* Checked before anything is written through it: cppcheck is right that the
+	 * other order dereferences a pointer before asking whether it is one. */
+	if (consumed == NULL) {
+		return IPC_LINE_NONE;
+	}
 	*consumed = 0;
-	if (buf == NULL || split == NULL || consumed == NULL) {
+	if (buf == NULL || split == NULL) {
 		return IPC_LINE_NONE;
 	}
 
