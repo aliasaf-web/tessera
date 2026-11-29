@@ -9,18 +9,25 @@
 
 set -u
 
+# Arguments are passed through, so the menu can hold more than one entry:
+# "Update Cairn" runs the same program with "update" after it.
+target="/usr/bin/cairn-run"
+for argument in "$@"; do
+	target="$target $argument"
+done
+
 # $CAIRN_TERMINAL names one to use, with the flags the person knows it takes.
 if [ -n "${CAIRN_TERMINAL:-}" ]; then
-	exec $CAIRN_TERMINAL -e /usr/bin/cairn-run
+	exec $CAIRN_TERMINAL -e $target
 fi
 
 for term in termia foot kgx xterm konsole alacritty kitty urxvt x-terminal-emulator gnome-terminal; do
 	command -v "$term" >/dev/null 2>&1 || continue
 	case "$term" in
 	gnome-terminal|kgx)
-		exec "$term" -- /usr/bin/cairn-run ;;
+		exec "$term" -- $target ;;
 	*)
-		exec "$term" -e /usr/bin/cairn-run ;;
+		exec "$term" -e $target ;;
 	esac
 done
 

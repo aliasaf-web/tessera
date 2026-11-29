@@ -93,6 +93,51 @@ def run_local():
     return 0
 
 
+LATEST = "https://github.com/aliasaf-web/tessera/raw/arena/914aac2b-tessera/cairn/cairn-latest.deb"
+
+
+def run_update(dry_run=False):
+    """Take the newest Cairn and install it.
+
+    The address does not change between versions, so this is the same command
+    every time - which is what makes it something a button can do. Installation
+    is apt's job, not this program's: the same reason the first install was.
+    """
+    import subprocess
+    import tempfile
+    import urllib.error
+    import urllib.request
+
+    folder = tempfile.mkdtemp(prefix="cairn-update-")
+    package = os.path.join(folder, "cairn-latest.deb")
+    print(f"Downloading the newest Cairn from {LATEST}")
+    try:
+        with urllib.request.urlopen(LATEST, timeout=60) as answer, open(package, "wb") as out:
+            out.write(answer.read())
+    except (urllib.error.URLError, OSError) as exc:
+        print(f"Could not download it: {exc}")
+        return 1
+    size = os.path.getsize(package)
+    if size < 2000:
+        print(f"What came back is not a package ({size} bytes); nothing was installed.")
+        return 1
+    print(f"Got {size} bytes. The password prompt below is apt asking, not Cairn.")
+    command = ["apt-get", "install", "-y", "--allow-downgrades", package]
+    if dry_run:
+        print("dry run:", " ".join(["sudo"] + command))
+        return 0
+    try:
+        done = subprocess.run(["sudo"] + command, check=False)
+    except OSError as exc:
+        print(f"Could not run apt: {exc}")
+        return 1
+    if done.returncode != 0:
+        print("apt did not install it; the message above is apt's own.")
+        return done.returncode
+    print("\nCairn is up to date.")
+    return 0
+
+
 def run_doctor():
     settings = config.load()
     print(f"address: {settings['base_url']}")
@@ -134,6 +179,7 @@ def main(argv=None):
                         help="ignore CAIRN.md (or AGENTS.md) in this folder")
     parser.add_argument("--timeout", type=int, default=120, help="seconds one command may run (120)")
     parser.add_argument("--doctor", action="store_true", help="check the settings and the key")
+    parser.add_argument("--update", action="store_true", help="take the newest version and install it")
     parser.add_argument("--local", action="store_true",
                         help="use a model on this machine: no account, no key")
     parser.add_argument("--setup", action="store_true", help="say where to talk and with which key")
@@ -144,9 +190,11 @@ def main(argv=None):
     # instructions, so it has to work as well as "cairn --local". Without this
     # the word became a task - the model was handed "local" and answered, very
     # reasonably, that it could not help with that.
-    if len(args.task) == 1 and args.task[0] in ("local", "setup", "doctor", "help"):
+    if len(args.task) == 1 and args.task[0] in ("local", "setup", "doctor", "help", "update"):
         word = args.task.pop()
-        if word == "local":
+        if word == "update":
+            args.update = True
+        elif word == "local":
             args.local = True
         elif word == "setup":
             args.setup = True
@@ -158,6 +206,8 @@ def main(argv=None):
 
     if args.setup:
         return run_setup()
+    if args.update:
+        return run_update(dry_run=os.environ.get("CAIRN_UPDATE_DRY_RUN") == "1")
     if args.local:
         return run_local()
     if args.doctor:

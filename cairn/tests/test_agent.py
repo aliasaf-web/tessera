@@ -602,3 +602,47 @@ class WaitingForAnAnswer(unittest.TestCase):
                            say=said.append, chat=provider)
         agent.run("hello")
         self.assertIn("asking qwen2.5:3b", " ".join(said))
+
+
+class UpdatingItself(unittest.TestCase):
+    """The newest Cairn arrives without anybody typing a command.
+
+    The address is fixed, so the same call works on every version, and installing
+    stays apt's job - the program only fetches the package and hands it over.
+    """
+
+    def test_a_button_is_installed_for_it(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        desktop = (root / "packaging" / "cairn-update.desktop").read_text(encoding="utf-8")
+        self.assertIn("Exec=cairn-window update", desktop)
+        self.assertIn("Terminal=false", desktop)
+        package = (root / "package.sh").read_text(encoding="utf-8")
+        self.assertIn("usr/share/applications/cairn-update.desktop", package)
+
+    def test_the_address_never_changes(self):
+        from cairn import __main__ as cli
+        self.assertTrue(cli.LATEST.endswith("/cairn/cairn-latest.deb"))
+
+    def test_it_refuses_something_too_small_to_be_a_package(self):
+        import io
+        from cairn import __main__ as cli
+        class Tiny:
+            def __enter__(self):
+                return io.BytesIO(b"nope")
+            def __exit__(self, *exc):
+                return False
+        with unittest.mock.patch("urllib.request.urlopen", return_value=Tiny()):
+            self.assertEqual(cli.run_update(), 1)
+
+    def test_dry_run_says_what_it_would_do_and_does_nothing(self):
+        import io
+        from cairn import __main__ as cli
+        class Small:
+            def __enter__(self):
+                return io.BytesIO(b"x" * 4000)
+            def __exit__(self, *exc):
+                return False
+        with unittest.mock.patch("urllib.request.urlopen", return_value=Small()):
+            with unittest.mock.patch("subprocess.run") as run:
+                self.assertEqual(cli.run_update(dry_run=True), 0)
+                run.assert_not_called()

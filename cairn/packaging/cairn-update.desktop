@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Update Cairn
+Comment=Download the newest Cairn and install it
+Exec=cairn-window update
+Terminal=false
+Icon=system-software-update
+Categories=Development;Utility;
