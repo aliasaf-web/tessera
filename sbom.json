@@ -2,10 +2,10 @@
   "spdxVersion": "SPDX-2.3",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "name": "tessera-1.7.17",
-  "documentNamespace": "https://github.com/aliasaf-web/tessera/sbom/1.7.17",
+  "name": "tessera-1.8.0",
+  "documentNamespace": "https://github.com/aliasaf-web/tessera/sbom/1.8.0",
   "creationInfo": {
-    "created": "2026-11-28T18:36:29Z",
+    "created": "2026-11-29T15:13:21Z",
     "creators": [
       "Tool: tools/make-sbom.py"
     ]
@@ -14,7 +14,7 @@
     {
       "name": "tessera",
       "SPDXID": "SPDXRef-Package-tessera",
-      "versionInfo": "1.7.17",
+      "versionInfo": "1.8.0",
       "downloadLocation": "https://github.com/aliasaf-web/tessera",
       "licenseConcluded": "MIT",
       "filesAnalyzed": false,

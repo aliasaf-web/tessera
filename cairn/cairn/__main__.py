@@ -5,7 +5,7 @@ import os
 import sys
 
 from . import __version__, api, config, loop
-from .tools import Finished, Tools
+from .tools import Tools
 
 
 def ask_on_terminal(question):
@@ -43,7 +43,7 @@ def run_setup(ask=input, say=print):
     say("  3) something else - you type the address and the model's name")
     say("")
     try:
-        answer = ask(f"Which one? [1] ").strip()
+        answer = ask("Which one? [1] ").strip()
     except (EOFError, KeyboardInterrupt):
         say("")
         return 1
@@ -202,8 +202,8 @@ def run_gemini(settings=None, ask=input, say=print, opener=None):
 
     started = time.monotonic()
     try:
-        answer = api.chat(candidate, [{"role": "user", "content": "Reply with the word ready."}],
-                          [], timeout=60, opener=opener)
+        api.chat(candidate, [{"role": "user", "content": "Reply with the word ready."}],
+                 [], timeout=60, opener=opener)
     except api.ApiError as exc:
         say(f"That key did not work: {exc}")
         say("Nothing was saved. The key can be made again at the address above.")
@@ -286,14 +286,16 @@ def run_doctor():
             problems.append("model")
     else:
         has_key = bool(settings.get("api_key"))
-        print(f"key       {'set, ' + str(len(settings['api_key'])) + ' characters' if has_key else 'MISSING'}")
+        print("key       " + (f"set, {len(settings['api_key'])} characters"
+                            if has_key else "MISSING"))
         if not has_key:
             print("\nNo key set. Run 'cairn gemini' to add a free one.")
             return 1
 
     print("\nasking it for one word ...")
     try:
-        answer = api.chat(settings, [{"role": "user", "content": "Reply with the single word: ready"}],
+        answer = api.chat(settings,
+                          [{"role": "user", "content": "Reply with the single word: ready"}],
                           tools=[], timeout=180)
     except api.ApiError as exc:
         print(f"\nIt did not answer: {exc}")
@@ -304,7 +306,8 @@ def run_doctor():
     folder = os.getcwd()
     print(f"\nfolder    {folder}")
     name, text = loop.find_memory(folder)
-    print(f"notes     {name + ' (' + str(len(text.splitlines())) + ' lines)' if name else 'none in this folder'}")
+    notes = f"{name} ({len(text.splitlines())} lines)" if name else "none in this folder"
+    print(f"notes     {notes}")
     print("\nEverything it needs is here. Start it with: cairn")
     return 0 if not problems else 1
 
@@ -322,9 +325,11 @@ def main(argv=None):
                         help="seconds to wait for one answer (600)")
     parser.add_argument("--no-memory", action="store_true",
                         help="ignore CAIRN.md (or AGENTS.md) in this folder")
-    parser.add_argument("--timeout", type=int, default=120, help="seconds one command may run (120)")
+    parser.add_argument("--timeout", type=int, default=120,
+                        help="seconds one command may run (120)")
     parser.add_argument("--doctor", action="store_true", help="check the settings and the key")
-    parser.add_argument("--update", action="store_true", help="take the newest version and install it")
+    parser.add_argument("--update", action="store_true",
+                        help="take the newest version and install it")
     parser.add_argument("--gemini", action="store_true",
                         help="use Google's model with a free key")
     parser.add_argument("--local", action="store_true",

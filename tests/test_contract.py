@@ -174,13 +174,22 @@ class Commands(unittest.TestCase):
                          "not accept")
         self.assertGreaterEqual(len(listed), 10, "the usage text stopped listing commands")
 
-    def test_the_usage_text_says_what_exec_does(self):
-        """`exec` is the one command that runs a program, and the one a person
-        might not expect to find in a window manager's help. Saying it runs the
-        command as you is the difference between a tool and a surprise."""
-        self.assertIn("exec CMD", self.usage)
-        self.assertIn("as you", self.usage)
-        self.assertIn("/bin/sh", self.usage)
+    def test_the_usage_text_says_exec_was_removed(self):
+        """`exec` ran any command as you. It is gone, and the help has to say
+        so where somebody would look for it, not only in a changelog."""
+        self.assertIn("exec", self.usage)
+        self.assertIn("removed", self.usage)
+        self.assertIn("terminal", self.usage)
+        self.assertNotIn("exec CMD", self.usage, "the help still offers it as a command")
+
+    def test_the_exec_branch_starts_nothing(self):
+        """The refusal is only worth anything if nothing is started. Read from
+        the source, because that is the thing a later edit would undo."""
+        handle = body_of(source(IPC_C), "static void handle_command")
+        branch = handle[handle.index('strcmp(line, "exec")'):]
+        branch = branch[:branch.index("} else")]
+        self.assertNotIn("server_spawn", branch, "exec still starts a program")
+        self.assertIn("removed", branch)
 
     def test_the_bar_only_sends_commands_that_exist(self):
         """`ipc.send("night-light", ...)` with a typo answers `unknown command`
@@ -382,10 +391,11 @@ class Environment(unittest.TestCase):
                           f"{name} is trusted by the desktop and not explained in SECURITY.md")
 
     def test_the_control_socket_command_is_documented_as_what_it_is(self):
-        """`exec` is the one command in the help that runs a program; the
-        document that a cautious person reads should say so in the same words."""
+        """The document a cautious person reads should say what the socket can
+        and cannot do - including that nothing on it starts a program any more."""
+        self.assertIn("tessera msg", self.security)
         self.assertIn("tessera msg exec", self.security)
-        self.assertIn("as the logged-in user", self.security)
+        self.assertIn("1.8.0", self.security)
 
 
 if __name__ == "__main__":

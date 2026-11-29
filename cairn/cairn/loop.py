@@ -8,6 +8,7 @@ conversation straight and stops the run from going on for ever.
 import json
 
 from . import api
+from .tools import Finished
 
 TOOLS = [
     {
@@ -261,8 +262,6 @@ class Agent:
         which is what it used to do - means a model that answers "hello" closes
         the window, and the person sees a program that crashed.
         """
-        from .tools import Finished
-
         self.start(request)
         for _ in range(max_turns):
             try:
@@ -281,7 +280,6 @@ class Agent:
         import os
         import traceback
 
-        from .tools import Finished
 
         self.start(request)
         for _ in range(self.max_steps):
@@ -293,7 +291,8 @@ class Agent:
                 return 0
             except KeyboardInterrupt:
                 raise
-            except Exception as exc:  # noqa: BLE001 - the last resort, and it says so
+            # The last resort, and it says so: one line, not a traceback.
+            except Exception as exc:
                 # A crash here used to take the window with it, leaving the
                 # person with no idea what happened. Now the reason is the last
                 # thing on the screen, and the traceback is one variable away for

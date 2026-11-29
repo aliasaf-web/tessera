@@ -38,11 +38,21 @@ of this is about `compositor/`.
 
 Some things look like holes until you know why they are there.
 
-**`tessera msg exec CMD` runs a command.** It runs it with `/bin/sh`, as the
-logged-in user. That is the same power that user already has, and the socket is
-only reachable by that user, so it grants nothing extra. The shell gets most of
-its work done this way (opening the terminal, focusing a window, locking). It
-is logged at the info level so a surprising command can be found afterwards.
+**`tessera msg exec` was removed in 1.8.0.** It ran any command with `/bin/sh`,
+as the logged-in user. The argument for keeping it was that the socket is only
+reachable by that user, so it granted nothing extra — but "that user" includes a
+program the person had deliberately confined, such as a sandboxed package: such
+a program can talk to a socket owned by its own account, so it could ask the
+desktop to run what its sandbox refused it. Nothing in Tessera used the command:
+the terminal, files and browser keys run the commands named in `tessera.conf`,
+and the bar talks to the socket for windows, workspaces, the lock and the
+settings. A message that starts an arbitrary program is a hole worth closing
+even when nothing falls through it.
+
+The socket still accepts a fixed list of commands, still refuses everything but
+`state`, `outputs`, `version` and `subscribe` while the screen is locked, and is
+still reachable only by the account that owns the session. What it can no longer
+do is start a program.
 
 **Environment variables are trusted.** `TESSERA_STARTUP` says what to start
 after the desktop comes up; `TESSERA_SOCK` says where the control socket is;

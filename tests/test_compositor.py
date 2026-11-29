@@ -296,11 +296,15 @@ class Desktop(DesktopMixin, unittest.TestCase):
         self.ask("dpms", "on")
         self.wait_state(locked=False)
 
-    def test_exec_runs_what_it_is_asked_to(self):
+    def test_exec_refuses_and_starts_nothing(self):
+        """It used to run whatever it was given. It now answers with the reason
+        and the way to do it instead - and, the part that matters, the command
+        does not run: the marker file is never created."""
         marker = os.path.join(self.runtime, "started-by-the-desktop")
-        self.ask("exec", f"touch {marker}")
-        self.assertTrue(until(lambda: os.path.exists(marker), 20),
-                        "the desktop did not run the command it was given")
+        answer = self.ask("exec", f"touch {marker}", expect_ok=False)
+        self.assertIn("removed", answer.get("error", ""))
+        self.assertFalse(until(lambda: os.path.exists(marker), 5),
+                         "a removed command ran the command anyway")
 
     def test_a_request_too_long_is_refused_and_forgiven(self):
         """The socket reads one line at a time, so a request over the limit
