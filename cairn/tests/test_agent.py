@@ -818,3 +818,23 @@ class FactsTheModelCannotGuess(unittest.TestCase):
         agent.start("hi")
         size = len(agent.messages[0]["content"]) + len(json.dumps(loop.TOOLS))
         self.assertLess(size, 2200, f"{size} characters per step is too much to read")
+
+
+class NeverSaysItHasNoHands(unittest.TestCase):
+    """A model with tools, told it has no tools, refuses the work.
+
+    Asked the date and the free disk, the 1.5B model answered 'I'm sorry, but I
+    can't access your computer' - with the date in its instructions and two tools
+    it had not tried. It has to be told plainly that the hands are its own.
+    """
+
+    def test_the_instructions_say_the_hands_are_there(self):
+        from cairn import loop
+        self.assertIn("Never say you cannot access the computer", loop.SYSTEM)
+        self.assertIn("use the tools", loop.SYSTEM)
+
+    def test_it_is_still_short_enough_to_read(self):
+        import json
+        from cairn import loop
+        size = len(loop.SYSTEM) + len(json.dumps(loop.TOOLS))
+        self.assertLess(size, 1800, f"{size} characters is too much per step")
