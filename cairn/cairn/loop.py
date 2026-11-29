@@ -110,8 +110,36 @@ class Agent:
         self.api_timeout = api_timeout
         self.messages = []
 
+    def facts(self):
+        """The things a model cannot know and everybody assumes it does.
+
+        Asked the date, a model on this machine answered that it had no access to
+        real-time information - true, and useless. It is cheap to tell it, and
+        cheaper than being told it cannot help.
+        """
+        import datetime
+        import getpass
+        import os
+
+        today = datetime.datetime.now().strftime("%A %d %B %Y")
+        where = str(getattr(self.tools, "root", ""))
+        try:
+            who = getpass.getuser()
+        except Exception:
+            who = "the person using this computer"
+        lines = [f"Today is {today}.", f"The folder is {where}."]
+        if who:
+            lines.append(f"The person is {who}.")
+        try:
+            free = os.statvfs(where)
+            gb = free.f_bavail * free.f_frsize / (1024 ** 3)
+            lines.append(f"There is {gb:.1f} GB of disk space free here.")
+        except OSError:
+            pass
+        return " ".join(lines)
+
     def start(self, request):
-        system = SYSTEM
+        system = SYSTEM + "\n\nThe machine: " + self.facts()
         if self.memory and self.memory[1].strip():
             name, text = self.memory
             system += ("\n\nWhat this folder says about itself, from " + name +

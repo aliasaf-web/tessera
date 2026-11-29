@@ -783,3 +783,38 @@ class AnAddressThatIsAnAddress(unittest.TestCase):
             encoding="utf-8")
         with unittest.mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": home}):
             self.assertEqual(cli.main([]), 1)
+
+
+class FactsTheModelCannotGuess(unittest.TestCase):
+    """The date, the folder, the disk - told, not asked about.
+
+    'what day is it?' got 'I do not have access to real-time information' from a
+    model running on the very machine that knew the answer.
+    """
+
+    def make(self):
+        folder = tempfile.mkdtemp(prefix="cairn-facts-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        return loop.Agent({"model": "m"}, Tools(folder, ask=lambda q: True, auto_approve=True),
+                          say=lambda *a: None, chat=FakeProvider([]))
+
+    def test_the_date_is_in_what_the_model_is_told(self):
+        import datetime
+        agent = self.make()
+        agent.start("hi")
+        system = agent.messages[0]["content"]
+        self.assertIn(datetime.datetime.now().strftime("%A %d %B %Y"), system)
+
+    def test_the_folder_and_the_disk_are_in_there_too(self):
+        agent = self.make()
+        agent.start("hi")
+        system = agent.messages[0]["content"]
+        self.assertIn(str(agent.tools.root), system)
+        self.assertIn("GB of disk space free", system)
+
+    def test_the_instructions_still_fit(self):
+        import json
+        agent = self.make()
+        agent.start("hi")
+        size = len(agent.messages[0]["content"]) + len(json.dumps(loop.TOOLS))
+        self.assertLess(size, 2200, f"{size} characters per step is too much to read")
