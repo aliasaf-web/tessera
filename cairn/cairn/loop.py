@@ -123,13 +123,17 @@ class Agent:
         import getpass
         import os
 
-        today = datetime.datetime.now().strftime("%A %d %B %Y")
+        now = datetime.datetime.now()
+        clock = now.astimezone().strftime("%H:%M")
+        zone = now.astimezone().tzname() or "local"
+        today = now.strftime("%A %d %B %Y")
         where = str(getattr(self.tools, "root", ""))
         try:
             who = getpass.getuser()
         except Exception:
             who = "the person using this computer"
-        lines = [f"Today is {today}.", f"The folder is {where}."]
+        lines = [f"Today is {today}, and the time is {clock} {zone}.",
+                 f"The folder is {where}."]
         if who:
             lines.append(f"The person is {who}.")
         try:

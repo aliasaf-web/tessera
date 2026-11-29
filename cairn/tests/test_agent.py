@@ -838,3 +838,22 @@ class NeverSaysItHasNoHands(unittest.TestCase):
         from cairn import loop
         size = len(loop.SYSTEM) + len(json.dumps(loop.TOOLS))
         self.assertLess(size, 1800, f"{size} characters is too much per step")
+
+
+class TheHourAsWellAsTheDay(unittest.TestCase):
+    """Told the day and asked the time, the model gave the day again.
+
+    Facts are cheap; a missing one is not free. It cost a question, a twelve
+    second wait, and an answer that was confidently wrong.
+    """
+
+    def test_the_clock_is_in_what_the_model_is_told(self):
+        import datetime
+        folder = tempfile.mkdtemp(prefix="cairn-clock-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        agent = loop.Agent({"model": "m"}, Tools(folder, ask=lambda q: True, auto_approve=True),
+                           say=lambda *a: None, chat=FakeProvider([]))
+        agent.start("hi")
+        system = agent.messages[0]["content"]
+        self.assertIn("the time is", system)
+        self.assertIn(datetime.datetime.now().astimezone().strftime("%H:%M"), system)
