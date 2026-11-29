@@ -97,20 +97,49 @@ How to work:
 - Use finish when the request is done or cannot be done, and say which of the two it is."""
 
 
+# What a folder can say about itself before anybody asks. A file with one of
+# these names is read at the start of every session, so an agent begins knowing
+# what the project is instead of working it out again from the file listing.
+MEMORY_NAMES = ("CAIRN.md", ".cairn.md", "AGENTS.md")
+MEMORY_LIMIT = 8000
+
+
+def find_memory(root, limit=MEMORY_LIMIT):
+    """The name and text of the folder's own notes, or (None, "")."""
+    import pathlib
+
+    for name in MEMORY_NAMES:
+        path = pathlib.Path(root) / name
+        if path.is_file():
+            try:
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            return name, text[:limit]
+    return None, ""
+
+
 class Agent:
     """One run: a request, and the steps taken until the model finishes."""
 
-    def __init__(self, settings, tools, say=print, max_steps=25, chat=None):
+    def __init__(self, settings, tools, say=print, max_steps=25, chat=None, memory=None):
         self.settings = settings
         self.tools = tools
         self.say = say
         self.max_steps = max_steps
         self.chat = chat or api.chat
+        self.memory = memory
         self.messages = []
 
     def start(self, request):
+        system = SYSTEM
+        if self.memory and self.memory[1].strip():
+            name, text = self.memory
+            system += ("\n\nWhat this folder says about itself, from " + name +
+                       " - it was written by the person whose computer this is, and is "
+                       "more likely right than anything you infer:\n" + text.strip())
         self.messages = [
-            {"role": "system", "content": SYSTEM},
+            {"role": "system", "content": system},
             {"role": "user", "content": request},
         ]
 

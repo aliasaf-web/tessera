@@ -22,6 +22,25 @@ cairn doctor    # check the key answers
 cairn           # then just say what you want
 ```
 
+## What it knows before you ask
+
+Put a `CAIRN.md` (or `AGENTS.md`) in a folder and Cairn reads it at the start of
+every session, as part of what it is told. That is where the things a listing
+cannot show belong: what the project is, how it is built, what is broken, what
+not to touch. Without it, a small model works all of that out from file names —
+and works it out wrong.
+
+```markdown
+# This folder
+
+A Wayland desktop for old laptops. Build: `meson setup build && ninja -C build`.
+The panel lives in shell/, the compositor in compositor/. Do not edit data/.
+Known broken: keyboard shortcuts in a real session.
+```
+
+Keep it short. It is read every time, and it takes the place of reading the
+project.
+
 ## What it will and will not do
 
 - It works only inside the folder it was started in. Absolute paths and `..` are

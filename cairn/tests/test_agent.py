@@ -433,3 +433,53 @@ class ASessionRatherThanAnAnswer(unittest.TestCase):
                            tools, say=self.said.append, chat=provider)
         self.assertEqual(agent.run_session("hi", lambda: ""), 0)
         self.assertEqual(len(provider.script), 0)
+
+
+class AFolderThatSaysWhatItIs(unittest.TestCase):
+    """Memory is a file in the folder, read before the first instruction.
+
+    Without it every session starts by working out from the file names what the
+    project is - and a small model working that out is a small model guessing.
+    """
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="cairn-memory-")
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.root = pathlib.Path(self.folder)
+
+    def agent(self, memory):
+        provider = FakeProvider([{"content": "fine", "tool_calls": []}])
+        built = loop.Agent({"model": "m", "base_url": "u", "api_key": "k"},
+                           Tools(self.root, ask=lambda q: True, auto_approve=True),
+                           say=lambda *_: None, chat=provider, memory=memory)
+        return built, provider
+
+    def test_the_notes_reach_the_model_before_it_is_asked_anything(self):
+        name, text = loop.find_memory(self.root) if (self.root / "CAIRN.md").exists() else (None, "")
+        self.assertIsNone(name)
+        (self.root / "CAIRN.md").write_text("This folder is a test.\nUse tab indentation.\n",
+                                            encoding="utf-8")
+        name, text = loop.find_memory(self.root)
+        self.assertEqual(name, "CAIRN.md")
+        agent, provider = self.agent((name, text))
+        agent.run("look around")
+        system = provider.seen[0][0]
+        self.assertEqual(system["role"], "system")
+        self.assertIn("This folder is a test.", system["content"])
+        self.assertIn("CAIRN.md", system["content"])
+
+    def test_no_notes_means_no_guessing(self):
+        agent, provider = self.agent(loop.find_memory(self.root))
+        agent.run("look around")
+        self.assertNotIn("says about itself", provider.seen[0][0]["content"])
+
+    def test_agents_md_is_read_too(self):
+        (self.root / "AGENTS.md").write_text("Rules live here.", encoding="utf-8")
+        name, text = loop.find_memory(self.root)
+        self.assertEqual(name, "AGENTS.md")
+        self.assertIn("Rules live here.", text)
+
+    def test_enormous_notes_are_cut(self):
+        (self.root / "CAIRN.md").write_text("x" * 20000, encoding="utf-8")
+        _, text = loop.find_memory(self.root)
+        self.assertEqual(len(text), loop.MEMORY_LIMIT)

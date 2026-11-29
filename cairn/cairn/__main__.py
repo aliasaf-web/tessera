@@ -128,6 +128,8 @@ def main(argv=None):
                         help="do not ask before writing files or running commands")
     parser.add_argument("--steps", type=int, default=25, help="most steps before stopping (25)")
     parser.add_argument("--once", action="store_true", help="one instruction, then leave")
+    parser.add_argument("--no-memory", action="store_true",
+                        help="ignore CAIRN.md (or AGENTS.md) in this folder")
     parser.add_argument("--timeout", type=int, default=120, help="seconds one command may run (120)")
     parser.add_argument("--doctor", action="store_true", help="check the settings and the key")
     parser.add_argument("--local", action="store_true",
@@ -171,8 +173,12 @@ def main(argv=None):
         return 2
 
     print(f"working in {os.getcwd()}")
+    memory = (None, "") if args.no_memory else loop.find_memory(os.getcwd())
+    if memory[0] is not None:
+        lines = len(memory[1].splitlines())
+        print(f"reading {memory[0]} ({lines} lines) so I know what this folder is")
     tools = Tools(os.getcwd(), ask=ask_on_terminal, auto_approve=args.yes, timeout=args.timeout)
-    agent = loop.Agent(settings, tools, say=print, max_steps=args.steps)
+    agent = loop.Agent(settings, tools, say=print, max_steps=args.steps, memory=memory)
 
     def next_request():
         print()
