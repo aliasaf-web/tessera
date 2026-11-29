@@ -125,13 +125,15 @@ def find_memory(root, limit=MEMORY_LIMIT):
 class Agent:
     """One run: a request, and the steps taken until the model finishes."""
 
-    def __init__(self, settings, tools, say=print, max_steps=25, chat=None, memory=None):
+    def __init__(self, settings, tools, say=print, max_steps=25, chat=None, memory=None,
+                 api_timeout=None):
         self.settings = settings
         self.tools = tools
         self.say = say
         self.max_steps = max_steps
         self.chat = chat or api.chat
         self.memory = memory
+        self.api_timeout = api_timeout
         self.messages = []
 
     def start(self, request):
@@ -148,7 +150,10 @@ class Agent:
 
     def step(self):
         """One exchange. Returns the model's text, or None after a tool call."""
-        message = self.chat(self.settings, self.messages, TOOLS)
+        # Said before the wait, not after: a screen that does nothing for two
+        # minutes invites the person to close the window.
+        self.say(f"-- asking {self.settings.get('model', 'the model')} ...")
+        message = self.chat(self.settings, self.messages, TOOLS, timeout=self.api_timeout)
         calls = message.get("tool_calls") or []
         text = message.get("content") or ""
         if text.strip() and not calls:

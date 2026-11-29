@@ -128,6 +128,8 @@ def main(argv=None):
                         help="do not ask before writing files or running commands")
     parser.add_argument("--steps", type=int, default=25, help="most steps before stopping (25)")
     parser.add_argument("--once", action="store_true", help="one instruction, then leave")
+    parser.add_argument("--api-timeout", type=int, default=None,
+                        help="seconds to wait for one answer (600)")
     parser.add_argument("--no-memory", action="store_true",
                         help="ignore CAIRN.md (or AGENTS.md) in this folder")
     parser.add_argument("--timeout", type=int, default=120, help="seconds one command may run (120)")
@@ -194,7 +196,8 @@ def main(argv=None):
         lines = len(memory[1].splitlines())
         print(f"reading {memory[0]} ({lines} lines) so I know what this folder is")
     tools = Tools(os.getcwd(), ask=ask_on_terminal, auto_approve=args.yes, timeout=args.timeout)
-    agent = loop.Agent(settings, tools, say=print, max_steps=args.steps, memory=memory)
+    agent = loop.Agent(settings, tools, say=print, max_steps=args.steps, memory=memory,
+                       api_timeout=args.api_timeout)
 
     def next_request():
         print()

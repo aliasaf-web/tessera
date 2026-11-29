@@ -551,3 +551,54 @@ class TheWordsPeopleType(unittest.TestCase):
             with unittest.mock.patch("builtins.input", return_value=""):
                 cli.main(["check", "this", "local", "copy"])
             local.assert_not_called()
+
+
+class WaitingForAnAnswer(unittest.TestCase):
+    """A slow model must say so, and a failure must say why.
+
+    The first run with a 3B model on a small laptop ended in 'timed out' with
+    no explanation, after a screen that had shown nothing for three minutes.
+    """
+
+    def settings(self, **over):
+        base = {"base_url": "http://localhost:1", "model": "m", "api_key": "k"}
+        base.update(over)
+        return base
+
+    def test_the_request_asks_for_one_answer_not_a_stream(self):
+        body = api.request_body(self.settings(), [{"role": "user", "content": "hi"}], [])
+        self.assertIs(body["stream"], False)
+
+    def test_a_wait_that_ends_says_how_long_and_what_to_do(self):
+        import urllib.error
+        def opener(request, timeout=None):
+            raise urllib.error.URLError("timed out")
+        with self.assertRaises(api.ApiError) as caught:
+            api.chat(self.settings(timeout=90), [], [], opener=opener)
+        message = str(caught.exception)
+        self.assertIn("90 seconds", message)
+        self.assertIn("smaller", message)
+
+    def test_the_limit_comes_from_the_settings(self):
+        seen = {}
+        class Answer:
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+            def read(self):
+                return b'{"choices":[{"message":{"content":"ok"}}]}'
+        def opener(request, timeout=None):
+            seen["timeout"] = timeout
+            return Answer()
+        api.chat(self.settings(timeout=123), [], [], opener=opener)
+        self.assertEqual(seen["timeout"], 123)
+
+    def test_the_wait_is_announced_before_it_happens(self):
+        said = []
+        provider = FakeProvider([{"content": "hi", "tool_calls": []}])
+        agent = loop.Agent({"model": "qwen2.5:3b", "base_url": "u", "api_key": "k"},
+                           Tools(tempfile.mkdtemp(), ask=lambda q: True, auto_approve=True),
+                           say=said.append, chat=provider)
+        agent.run("hello")
+        self.assertIn("asking qwen2.5:3b", " ".join(said))
