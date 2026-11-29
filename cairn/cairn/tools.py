@@ -182,10 +182,24 @@ class Tools:
         target.write_text(content, encoding="utf-8")
         return f"wrote {self._show(target)} ({len(content.splitlines())} lines)"
 
+    # Commands that destroy things it is not possible to have meant in a folder
+    # somebody is working in. Refused before the person is even asked, because
+    # an approval prompt invites a reflex yes.
+    NEVER = (
+        "rm -rf /", "rm -fr /", "rm -rf /*", "rm -rf ~", "rm -rf ~/",
+        "mkfs", "dd if=", "> /dev/sd", ":(){", "chmod -R 777 /",
+    )
+
     def run_command(self, command, timeout=None):
         """Runs one shell command in the folder, and gives back what it said."""
         if not isinstance(command, str) or not command.strip():
             raise ValueError("no command given")
+        squeezed = " ".join(command.split())
+        for pattern in self.NEVER:
+            if pattern in squeezed:
+                raise ValueError(
+                    f"{command!r} would destroy the machine, not the folder; "
+                    "I will not run it")
         if not self.auto_approve and not self.ask(f"run: {command}"):
             return f"the person refused to run: {command}"
         limit = self.timeout if timeout is None else max(1, min(int(timeout), 3600))

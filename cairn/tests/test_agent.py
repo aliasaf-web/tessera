@@ -992,3 +992,41 @@ class SaidOnceNotTwice(unittest.TestCase):
                                                  auto_approve=True), say=said.append, chat=provider)
         agent.run("hello")
         self.assertEqual("|".join(said).count("No tools needed."), 1)
+
+
+class DeletingIsPossibleAndRefusedOnlyWhenItShouldBe(unittest.TestCase):
+    """There was no way to delete anything, so the model apologised.
+
+    Asked to remove a file, it answered 'I'm sorry, but I can't assist with
+    that' - truthfully, because it had no tool that removes anything. Deleting
+    goes through run, where the command is shown and the person says yes.
+    """
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="cairn-delete-")
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.root = pathlib.Path(self.folder)
+        (self.root / "old.deb").write_text("x", encoding="utf-8")
+
+    def test_the_instructions_say_deleting_is_done_with_run(self):
+        from cairn import loop
+        self.assertIn("use run with rm or mv", loop.SYSTEM)
+
+    def test_a_file_is_deleted_when_the_command_is_approved(self):
+        tools = Tools(self.root, ask=lambda q: True, auto_approve=False)
+        answer = tools.call("run", {"command": "rm old.deb"})
+        self.assertIn("exit status 0", answer)
+        self.assertFalse((self.root / "old.deb").exists())
+
+    def test_a_file_is_kept_when_the_person_says_no(self):
+        tools = Tools(self.root, ask=lambda q: False)
+        answer = tools.call("run", {"command": "rm old.deb"})
+        self.assertIn("refused", answer)
+        self.assertTrue((self.root / "old.deb").exists())
+
+    def test_wiping_the_machine_is_refused_before_anybody_is_asked(self):
+        asked = []
+        tools = Tools(self.root, ask=lambda q: asked.append(q) or True, auto_approve=False)
+        answer = tools.call("run", {"command": "sudo rm -rf / --no-preserve-root"})
+        self.assertIn("refused", answer)
+        self.assertEqual(asked, [], "the person should not even be offered this")
