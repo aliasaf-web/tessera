@@ -305,6 +305,14 @@ def main(argv=None):
 
     if args.setup:
         return run_setup()
+    settings = config.load()
+    if not config.looks_like_address(settings.get("base_url", "")):
+        print(f"The address in {config.config_path()} is not a web address:")
+        print(f"    {settings.get('base_url')!r}")
+        print("It should look like http://127.0.0.1:11434/v1 or https://...")
+        print("Run 'cairn local' to point Cairn at the model on this machine.")
+        return 1
+
     if args.gemini:
         return run_gemini()
     if args.update:

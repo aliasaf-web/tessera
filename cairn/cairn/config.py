@@ -29,6 +29,16 @@ LOCAL = {
 }
 
 
+def looks_like_address(base_url):
+    """A web address, or not one at all.
+
+    A setup prompt answered in the wrong order once put the model's name where
+    the address belongs, and the failure surfaced much later as
+    "unknown url type: qwen2.5" - which says nothing to anybody.
+    """
+    return isinstance(base_url, str) and base_url.startswith(("http://", "https://"))
+
+
 def is_local(base_url):
     """True when the address is this machine, where no key means anything."""
     return any(host in base_url for host in ("127.0.0.1", "localhost", "::1"))

@@ -754,3 +754,32 @@ class OnlyAModelThatAnswers(unittest.TestCase):
             with unittest.mock.patch.object(cli, "probe_local", return_value=["a:1b"]):
                 self.assertEqual(cli.run_local(try_model=lambda m: "402"), 1)
             self.assertFalse(config.config_path().exists())
+
+
+class AnAddressThatIsAnAddress(unittest.TestCase):
+    """The model's name in the address field, caught where it happens.
+
+    A setup prompt answered in the wrong order saved "qwen2.5:1.5b" as the
+    address, and the next job stopped with "unknown url type: qwen2.5" - a
+    sentence that helps nobody.
+    """
+
+    def test_only_web_addresses_pass(self):
+        from cairn import config
+        self.assertTrue(config.looks_like_address("http://127.0.0.1:11434/v1"))
+        self.assertTrue(config.looks_like_address("https://generativelanguage.googleapis.com/v1beta/openai"))
+        self.assertFalse(config.looks_like_address("qwen2.5:1.5b"))
+        self.assertFalse(config.looks_like_address(""))
+        self.assertFalse(config.looks_like_address(None))
+
+    def test_starting_with_a_bad_address_says_so_plainly(self):
+        from cairn import __main__ as cli
+        home = tempfile.mkdtemp(prefix="cairn-address-")
+        self.addCleanup(shutil.rmtree, home, True)
+        path = pathlib.Path(home) / "cairn"
+        path.mkdir()
+        (path / "config.json").write_text(
+            json.dumps({"base_url": "qwen2.5:1.5b", "model": "x", "api_key": "local"}),
+            encoding="utf-8")
+        with unittest.mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": home}):
+            self.assertEqual(cli.main([]), 1)
