@@ -646,3 +646,29 @@ class UpdatingItself(unittest.TestCase):
             with unittest.mock.patch("subprocess.run") as run:
                 self.assertEqual(cli.run_update(dry_run=True), 0)
                 run.assert_not_called()
+
+
+class SmallEnoughToBeQuick(unittest.TestCase):
+    """Every answer begins by reading the instructions, on a slow processor.
+
+    At 2820 characters the model was reading about 700 words before it could
+    reply to 'hi'. That reading happens on the same one core as everything else,
+    so the instructions are now about half the size, and there is a test that
+    says so before they grow back.
+    """
+
+    def test_the_instructions_stay_short(self):
+        import json
+        from cairn import loop
+        total = len(loop.SYSTEM) + len(json.dumps(loop.TOOLS))
+        self.assertLess(total, 1800, f"{total} characters is too much to read per step")
+
+    def test_the_wait_is_reported_in_seconds(self):
+        said = []
+        def slow(settings, messages, tools, timeout=None):
+            return {"choices": [{"message": {"content": "hello", "tool_calls": []}}]}
+        with unittest.mock.patch("time.monotonic", side_effect=[0.0, 61.0]):
+            agent = loop.Agent({"model": "m"}, Tools(tempfile.mkdtemp(), ask=lambda q: True,
+                                                     auto_approve=True), say=said.append, chat=slow)
+            agent.run("hi")
+        self.assertIn("answered in 61s", " ".join(said))

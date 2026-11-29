@@ -14,11 +14,10 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "list",
-            "description": "List the names, sizes and kinds of everything in a folder.",
+            "description": "Names of the files in a folder of the project.",
             "parameters": {
                 "type": "object",
-                "properties": {"path": {"type": "string",
-                                        "description": "Folder, relative to the working folder. Default '.'"}},
+                "properties": {"path": {"type": "string", "description": "Folder, default ."}},
             },
         },
     },
@@ -26,14 +25,10 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "read",
-            "description": "Read a text file, with line numbers, so a change can name its lines.",
+            "description": "The text of one file.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "path": {"type": "string", "description": "File, relative to the working folder"},
-                    "start": {"type": "integer", "description": "First line, counting from 1"},
-                    "lines": {"type": "integer", "description": "How many lines at most"},
-                },
+                "properties": {"path": {"type": "string"}},
                 "required": ["path"],
             },
         },
@@ -42,13 +37,12 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "write",
-            "description": ("Write a whole text file. The person sees the diff and is asked "
-                            "before anything is written, so send the complete file each time."),
+            "description": "Write a whole file. The person approves the diff first.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "path": {"type": "string", "description": "File, relative to the working folder"},
-                    "content": {"type": "string", "description": "The entire new contents"},
+                    "path": {"type": "string"},
+                    "content": {"type": "string"},
                 },
                 "required": ["path", "content"],
             },
@@ -58,46 +52,26 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "run",
-            "description": ("Run one shell command in the working folder and return its output. "
-                            "The person is asked before it runs."),
+            "description": "Run one shell command inside the project folder and return its output.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "command": {"type": "string", "description": "The command line"},
-                    "timeout": {"type": "integer", "description": "Seconds before it is stopped"},
-                },
+                "properties": {"command": {"type": "string"}},
                 "required": ["command"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "finish",
-            "description": "Stop, and say in a sentence or two what was done and what is left.",
-            "parameters": {
-                "type": "object",
-                "properties": {"summary": {"type": "string"}},
-                "required": ["summary"],
             },
         },
     },
 ]
 
-SYSTEM = """You are Cairn, an agent running on this person's own computer, as their user, in one folder.
+SYSTEM = """You are Cairn, an agent working in one folder on the person's own computer.
 
-How to work:
-- Look before you change anything: list, then read the files you mean to touch.
-- One small step at a time, and check the result of each before the next.
-- Send whole files with write; the person sees a diff and approves it.
-- Use the names the person wrote, spelled the way they spelled them. Do not
-  change a name's capitalisation, add spaces, or shorten it.
-- To make a folder, write a file inside it; there is no other tool for it.
-- Run a command to find out whether something works, not to hope it does.
-- If a command fails, read the error and say what it means before trying again. Do not repeat a failing command.
-- Never claim something works because you changed it. Prove it by running it, or say plainly that it is untested.
-- If something is impossible with what is here, say so and stop, rather than inventing a way.
-- Use finish when the request is done or cannot be done, and say which of the two it is."""
+Do the task with the tools. Do not describe what you would do - do it.
+- list, then read, before changing anything.
+- write sends a whole file; the person sees a diff and approves it.
+- To make a folder, write a file inside it.
+- Keep names exactly as the person spelled them.
+- Refuse anything outside the folder, and anything destructive, and say why.
+- Then answer in one or two short sentences. No headings, no lists.
+"""
 
 
 # What a folder can say about itself before anybody asks. A file with one of
@@ -153,7 +127,14 @@ class Agent:
         # Said before the wait, not after: a screen that does nothing for two
         # minutes invites the person to close the window.
         self.say(f"-- asking {self.settings.get('model', 'the model')} ...")
+        import time
+
+        started = time.monotonic()
         message = self.chat(self.settings, self.messages, TOOLS, timeout=self.api_timeout)
+        spent = time.monotonic() - started
+        if spent >= 5:
+            # A number, so a slow machine is a quantity rather than a feeling.
+            self.say(f"-- answered in {spent:.0f}s")
         calls = message.get("tool_calls") or []
         text = message.get("content") or ""
         if text.strip() and not calls:
