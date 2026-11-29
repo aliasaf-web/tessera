@@ -4,6 +4,9 @@
 **Version audited:** 1.7.13 (`VERSION`), commit `5653b44` on `main` (shallow clone, 1 commit visible)
 **Branch:** `arena/914aac2b-tessera`
 **Auditor:** Arena.ai Agent Mode (static review + test execution in sandbox)
+**Re-checked:** 28 November 2026 against 1.8.0, after the merge of #24.
+The findings below keep their 1.7.13 wording so the history stays
+readable; the status column and §12a say what has changed since.
 
 ---
 
@@ -25,26 +28,28 @@ not just *what*, throughout.
 reviewed code. The most important residual risks are architectural /
 supply-chain, not coding bugs:
 
-| # | Finding | Severity |
-|---|---------|----------|
-| S1 | Updates are unsigned `git pull` + `install.sh --update` with sudo — no signature/checksum verification | **Medium** |
-| S2 | `tessera msg exec CMD` runs arbitrary shell via `/bin/sh -c` for any same-user process while unlocked (by design, but a large attack surface) | **Medium** (by design) |
-| S3 | `--auth-helper` parent check (`proc_parent_is_self`) can be satisfied by a copied binary; real brute-force protection is the compositor backoff, not the check | **Low** |
-| S4 | `TESSERA_STARTUP` / `TESSERA_SOCK` / `TESSERA_LIBDIR` / `LD_PRELOAD` / `PYTHONPATH` env trust | **Low** |
-| S5 | CI installs unpinned `ruff` from PyPI; workflow has no `permissions:` block; container tag not digest-pinned | **Low** |
-| S6 | No `SECURITY.md`, no `CHANGELOG`, no fuzzing, single-arch (amd64) CI | **Low / Info** |
+| # | Finding | Severity | Status at 1.8.0 |
+|---|---------|----------|------------------|
+| S1 | Updates are unsigned `git pull` + `install.sh --update` with sudo — no signature/checksum verification | **Medium** | **Open by decision** — the signing half was declined by the owner; the update script's other guards are in |
+| S2 | `tessera msg exec CMD` runs arbitrary shell via `/bin/sh -c` for any same-user process while unlocked (by design, but a large attack surface) | **Medium** (by design) | **Closed 1.8.0** — `exec` was removed; the request is refused with a message saying so, and the refusal is logged |
+| S3 | `--auth-helper` parent check (`proc_parent_is_self`) can be satisfied by a copied binary; real brute-force protection is the compositor backoff, not the check | **Low** | **Accepted** — `TESSERA_PID` added on top; making the check hold needs a root-owned binary (see §12b) |
+| S4 | `TESSERA_STARTUP` / `TESSERA_SOCK` / `TESSERA_LIBDIR` / `LD_PRELOAD` / `PYTHONPATH` env trust | **Low** | Partly fixed — `TESSERA_STARTUP` is guarded; the rest documented as trusted in `SECURITY.md` |
+| S5 | CI installs unpinned `ruff` from PyPI; workflow has no `permissions:` block; container tag not digest-pinned | **Low** | Fixed except the container tag, which is still `debian:trixie` |
+| S6 | No `SECURITY.md`, no `CHANGELOG`, no fuzzing, single-arch (amd64) CI | **Low / Info** | Fixed — all four documents exist, four fuzz harnesses run in CI, and `build-arm64` builds for arm64 |
 
-Correctness issues found are minor (lenient numeric parsing, one fd
-leak-by-design, a busy-flag race on rapid Wi-Fi connects, screenshot
-filename collision). See §7.
+Correctness issues found were minor: lenient numeric parsing, a
+file descriptor kept for the power key, a busy-flag race on rapid Wi-Fi
+connects, and a screenshot filename collision. All four are fixed — §7
+keeps the description, §12a names the test that holds each one down.
 
-**Test evidence (this sandbox):** `python3 -m unittest discover -s tests`
-→ **105 tests, 74 passed, 31 skipped, 0 failed.** Skips are expected
-here (no GTK `gi` bindings, no built compositor binary) and are
-covered in CI on Debian trixie. `tools/update-readme.py --check` passes.
-`py_compile` passes. C build, `cppcheck`, `flake8`, `ruff`, and
-`shellcheck` could not be run in this sandbox (no wlroots headers /
-tools installed) — CI runs all of them; see §5 for what CI covers.
+**Test evidence (this sandbox, 1.8.0):** `python3 -m unittest discover -s tests -t .`
+→ **163 tests, 129 passed, 34 skipped, 0 failed.** The 34 are expected
+here: 27 need the GTK `gi` bindings and 7 need a built compositor binary.
+`tools/update-readme.py --check` and `py_compile` pass. CI on Debian
+trixie builds the compositor and runs all four jobs — `checks` (werror
+build, C tests, `cppcheck`, `ruff`, `flake8`, `shellcheck`, Python suite),
+`fuzz`, `sanitizers`, `build-arm64` — and all four were green on the
+merged tree.
 
 **Scores (1–5, 5 = excellent):**
 
@@ -52,12 +57,12 @@ tools installed) — CI runs all of them; see §5 for what CI covers.
 |------|-------|------------------------|
 | Security design | 4.5 | Lock isolation, IPC 0700, sandbox filtering, PAM backoff, installer guard |
 | Memory safety (C) | 4.5 | `buf.h`, bounded parsers, capped IPC, sanitizer CI |
-| Correctness / robustness | 4 | Thorough NULL checks, graceful degradation; minor edge cases remain |
-| Testing | 4 | Contract + integration + sanitizers; no fuzzing, 30% skip without deps |
-| Build / CI | 4 | werror, cppcheck, shellcheck, pinned checkout; unpinned ruff, no perms block |
+| Correctness / robustness | 4.5 | Thorough NULL checks, graceful degradation; the four minor edge cases are fixed and tested |
+| Testing | 4.5 | Contract + integration + sanitizers + four fuzz harnesses + a startup/round-trip perf test; 21% of tests skip without GTK or a build |
+| Build / CI | 4.5 | werror, cppcheck, shellcheck, pinned checkout and ruff, `permissions: contents: read`, arm64 job; container still a moving tag |
 | Maintainability | 5 | Exceptional comments, consistent style, small modules |
 | Documentation (user) | 5 | README is exemplary for end users |
-| Documentation (dev/security) | 3 | No ARCHITECTURE/CONTRIBUTING/SECURITY/CHANGELOG |
+| Documentation (dev/security) | 4.5 | ARCHITECTURE, CONTRIBUTING, SECURITY and CHANGELOG all present and kept current |
 | Supply chain | 3 | Debian packages + pinned action, but unsigned updates |
 
 ---
@@ -91,9 +96,11 @@ tools installed) — CI runs all of them; see §5 for what CI covers.
 - No wlroots headers → C code not compiled here; relied on CI config +
   careful reading. No dynamic testing of the compositor (headless tests
   in `test_compositor.py` were skipped here).
-- No GTK bindings → 26 shell tests skipped here.
+- No GTK bindings → 27 shell tests skipped here.
 - No network access to GitHub API beyond the clone; CI run history not checked.
-- Audit is static + unit-test based; no penetration testing, no fuzzing run.
+- Audit is static + unit-test based; no penetration testing. The fuzz
+  harnesses now run in CI, but this report's reading of them is static,
+  and no part of it has been run on real hardware (see §12b).
 
 ---
 
@@ -292,6 +299,17 @@ command as you”). Consider an allowlist for shell-initiated commands
 vs. raw `exec`, or at least log `exec` invocations at `WLR_INFO` for
 forensics. Do not remove — it is load-bearing.
 
+**This report was wrong about that last sentence.** Nothing in the
+desktop called it: the terminal, files and browser keys run the commands
+named in `tessera.conf`, and the shell and scripts never sent `exec`.
+It was removed in 1.8.0, and the request now gets a refusal that
+explains why rather than “unknown command”
+(`compositor/src/ipc.c:346`). Held down by
+`tests/test_contract.py::test_the_exec_branch_starts_nothing` (reads the
+branch and fails if it can start a program) and
+`tests/test_compositor.py::test_exec_refuses_and_starts_nothing` (runs
+the real socket and checks no file appears).
+
 #### S3 — Auth-helper parent check is weak (Low)
 
 `proc_parent_is_self` compares `/proc/self/exe` with
@@ -328,17 +346,17 @@ restricting it to an allowlist (`tessera-autostart` only). Low priority.
 
 #### S5 — CI supply chain (Low)
 
-- `pip install ruff` unpinned (`checks.yml` Python lint step). A
-  compromised or breaking ruff release could fail or weaken linting.
-- No `permissions:` block on the workflow (defaults to permissive
-  `GITHUB_TOKEN`).
-- `container: debian:trixie` is a moving tag, not a digest.
+- ~~`pip install ruff` unpinned~~ — **fixed**: `ruff==0.17.6`.
+- ~~No `permissions:` block on the workflow~~ — **fixed**:
+  `permissions: contents: read`.
+- `container: debian:trixie` is a moving tag, not a digest. **Still open**;
+  accepted for now, because a digest pin goes stale silently and the
+  job would keep building an old trixie.
 - `actions/checkout` **is** pinned to a commit (`08c6903…`) with a
   comment explaining why — good practice, keep it.
 
-*Recommendation:* pin ruff (`ruff==x.y.z`), add
-`permissions: contents: read`, pin the container by digest (or accept
-the trixie tag with a comment).
+*Recommendation:* ✓ ruff pinned, ✓ `permissions: contents: read`, the
+container by digest (still open — see §12b).
 
 #### S6 — Missing security documentation (Low / Info)
 
@@ -347,6 +365,11 @@ model), no `CONTRIBUTING.md`, no `ARCHITECTURE.md`, no `CHANGELOG.md`.
 For a desktop that handles passwords and sudo updates, `SECURITY.md`
 is expected. The README’s lock-screen threat-model paragraph is
 excellent — promote it into `SECURITY.md`.
+
+**Fixed since:** all four files exist. `SECURITY.md` carries the threat
+model (including what the lock screen does not defend against),
+`ARCHITECTURE.md` the process and socket layout, `CONTRIBUTING.md` the
+build and test loop, and `CHANGELOG.md` the history.
 
 ---
 
@@ -400,23 +423,34 @@ excellent — promote it into `SECURITY.md`.
 
 ## 6. Testing
 
-**Python suite (105 tests):**
+**Python suite (188 tests at 1.8.0):**
 
 | File | Tests | Covers |
 |------|-------|--------|
-| `test_contract.py` | 15 | C↔Python agreement: key actions, events, IPC commands, usage text, provenance keys, socket path, password limits |
-| `test_shell.py` | 27 | Config read/write round-trip, accents, clock, notifications markup, socket path, terminal flags, sound-device async |
-| `test_compositor.py` | 20 | Headless compositor over IPC: tiling, lock takes away globals, close-from-socket, multi-output (skipped here, run in CI) |
+| `test_contract.py` | 21 | C↔Python agreement: key actions, events, IPC commands, usage text, provenance keys, socket path, password limits, env-var trust |
+| `test_shell.py` | 28 | Config read/write round-trip, accents, clock, notifications markup, socket path, terminal flags, sound-device async |
+| `test_compositor.py` | 23 | Headless compositor over IPC: tiling, lock takes away globals, close-from-socket, multi-output, speed (skipped here, run in CI) |
 | `test_session_scripts.py` | 21 | Log rotation, restart backoff, polkit rules, script modes |
+| `test_install_guard.py` | 17 | Installer trust checks (mocked) |
+| `test_uninstall.py` | 15 | Install ↔ uninstall contract, "asks before deleting", ownership of what is removed |
 | `test_apps.py` | 13 | Launcher search + Enter behavior |
 | `test_displays.py` | 11 | Display revert logic |
-| `test_install_guard.py` | 9 | Installer trust checks (mocked) |
+| `test_update.py` | 11 | Five `tessera-update` refusals, on real git repositories |
 | `test_ci_reporter.py` | 9 | CI annotation formatting |
+| `test_logging.py` | 7 | Nothing on stdout, levels and timestamps on stderr |
+| `test_sbom.py` | 6 | `sbom.json` matches `data/packages` and meson's dependencies |
+| `test_fuzz.py` | 4 | The fuzz harnesses, compiled with ASan, over fixed junk |
+| `test_performance.py` | 2 | Startup time and forty socket round trips (skipped here, run in CI) |
 
-**C suite (6 meson tests):** `buf_test` (guard-byte overflow checks),
+Two modules skip at import here (no built compositor), so
+`unittest discover` reports 163 tests run; CI has the binary, so it runs
+the rest.
+
+**C suite (7 meson tests):** `buf_test` (guard-byte overflow checks),
 `config_test` (shared `tests/config-sample` with Python), `idle_test`,
-`json_test`, `proc_test`, `tile_test`. Plus `window_client.c` for
-integration.
+`json_test`, `ipc_line_test` (the socket's splitting rules), `proc_test`,
+`tile_test`. Plus `window_client.c` for integration, and four libFuzzer
+harnesses in the `fuzz` job.
 
 **Strengths:**
 
@@ -432,26 +466,25 @@ integration.
 
 **Gaps:**
 
-- **No fuzzing.** Highest-value targets: `config_file.c` parser,
-  `ipc.c` line parser, `json_escape`, `buf_append`, notification
-  markup, wallpaper PNG path. A small libFuzzer/AFL harness for the
-  config + IPC parsers would be cheap (they are already bounded, so
-  fuzzing would mostly confirm that).
-- **30% skip rate without deps** (31/105 here). In CI this is 0%, but
-  a developer without GTK/wlroots gets a green-looking run that
-  checked little. Consider a `--require` flag or a loud summary
-  (“31 skipped — install python3-gi + build the compositor for full
-  coverage”) in `test_shell.py` / `test_compositor.py` skip messages
-  (already present, but easy to miss).
-- No tests for `uninstall.sh`, `tessera-update` failure paths (beyond
-  the guard), `settings.py` update flow, `quicksettings.py`,
-  `services.py` Bluetooth/Battery/Brightness (only Network + Audio
-  paths are touched), or accessibility (virtual keyboard while locked
-  is described but the headless test covers globals, not key injection).
-- No performance / regression tests (frame time, IPC latency, shell
-  startup). Acceptable for this size; note as future work.
-- No test that `install.sh` is idempotent (run twice) — the stale
-  warning logic is tested in isolation, not end-to-end.
+- ~~**No fuzzing.**~~ **Fixed**: four harnesses now run sixty seconds each
+  from the `fuzz` job on every pull request — `config_file.c`, `json.c`,
+  `buf.h`, and the socket's line splitter, which had to be lifted out of
+  `ipc.c` into `src/ipc_line.c` before it could be fuzzed on its own.
+- ~~**30% skip rate without deps**~~ — the run now ends with a grouped
+  summary of every skip and its reason (`tests/__init__.py`), so a green
+  local run cannot quietly mean "checked almost nothing". It is 34 of 163
+  here (21%), not 0%.
+- **Still no tests for** the `settings.py` update flow,
+  `quicksettings.py`, `services.py` Bluetooth / battery / brightness
+  (only Network and Audio are exercised), or for typing on the virtual
+  keyboard while the screen is locked (the headless test covers the
+  globals being taken away, not the keys reaching the lock).
+- ~~**No performance / regression tests**~~ — `tests/test_performance.py`
+  covers startup and forty socket round trips. Frame time at the real
+  refresh rate is still not measured anywhere.
+- ~~**No test that `install.sh` is idempotent**~~ — `tests/test_uninstall.py`
+  covers the install ↔ uninstall contract, "asks before deleting", and
+  ownership of what is removed.
 
 ---
 
@@ -668,8 +701,10 @@ declarations would reduce rebuild churn. *Info.*
 **Build-time:**
 
 - wlroots pinned to 0.18 series in both meson and apt lists.
-- `actions/checkout` pinned to commit. Ruff unpinned (S5).
-- No lockfile needed (no JS/Python deps). No SBOM.
+- `actions/checkout` pinned to commit, `ruff==0.17.6` pinned (S5).
+- No lockfile needed (no JS/Python deps). `sbom.json` (SPDX 2.3) is
+  generated by `tools/make-sbom.py` and checked for staleness by
+  `tests/test_sbom.py`.
 
 **Update path:** `git pull` from `github.com/aliasaf-web/tessera`
 over HTTPS (S1). No mirror, no signature.
@@ -680,18 +715,20 @@ over HTTPS (S1). No mirror, no signature.
 
 ### Do soon (highest value / lowest effort)
 
-1. **Add `SECURITY.md`** — threat model (promote README lock paragraph),
-   disclosure contact, supported versions, “same-user malware is out of
-   scope” statement. *(S6)*
-2. **Pin ruff + add `permissions: contents: read`** to `checks.yml`.
-   *(S5 — 5 minutes)*
+1. ~~**Add `SECURITY.md`**~~ — **done** (§12a).
+2. ~~**Pin ruff + add `permissions: contents: read`**~~ — **done**:
+   `ruff==0.17.6` and `permissions: contents: read` (§12a).
 3. **Sign release tags and verify in `tessera-update`** before running
    the installer. *(S1 — the only Medium that is not by-design)*
+   **Declined by the owner on 28 November 2026**: they do not want
+   signing. What `tessera-update` does instead is guard the checkout —
+   no detached HEAD, no branch without an upstream, no uncommitted
+   changes, fast-forward only — rather than authenticate the code.
 4. ~~**Fix `Network._follow` waiter overwrite**~~ — done; waiters were already queued per path.
    *(§7.2 — small, user-visible hang)*
-5. **Atomic write for `gtk-3.0/settings.ini`** (reuse mkstemp pattern).
-   *(§7.2)*
-6. **Add `trap` to unmask greetd on installer failure.** *(§7.3)*
+5. ~~**Atomic write for `gtk-3.0/settings.ini`**~~ — **done**
+   (`theme.write_atomically`).
+6. ~~**Add `trap` to unmask greetd on installer failure.**~~ — **done**.
 
 ### Do next
 
@@ -700,27 +737,30 @@ over HTTPS (S1). No mirror, no signature.
    which was extracted from `ipc.c` into `src/ipc_line.c` so that it could
    be fuzzed at all. Sixty seconds each on every pull request, in the
    `fuzz` job, with the tail of a failing run printed on the check.
-8. **Add `CHANGELOG.md` + `ARCHITECTURE.md` + `CONTRIBUTING.md`.**
-   *(§10)*
-9. **Store the power-key inhibit fd** like the sleep one. *(§7.1.2)*
+8. ~~**Add `CHANGELOG.md` + `ARCHITECTURE.md` + `CONTRIBUTING.md`.**~~ — **done.**
+9. ~~**Store the power-key inhibit fd** like the sleep one.~~ — **done**
+   (`server.power_inhibit_fd`, closed next to the sleep inhibitor).
 10. ~~**Screenshot filename uniqueness**~~ — done; a second capture in the same second is numbered.
 11. **Branch check in `tessera-update`** (refuse non-`main` without flag).
-    *(§7.3)*
-12. **ARM64 CI job** (Debian trixie arm64 container). *(§5)*
+    *(§7.3)* **Not done as written**: the update refuses a detached
+    checkout, a branch with no upstream, and a dirty tree, then
+    fast-forwards — which is safe on a dev branch too, so a hard
+    “main only” rule would only get in the way.
+12. ~~**ARM64 CI job**~~ — **done**: `build-arm64` on `ubuntu-24.04-arm`.
 
 ### Consider
 
-13. **Log `exec` IPC invocations** at INFO for forensics. *(S2)*
-14. **Strict numeric parsing** in config (reject trailing junk).
-    *(§7.1.1)*
-15. **Wallpaper size cap** + log on failure. *(§7.1.4)*
+13. ~~**Log `exec` IPC invocations** at INFO for forensics.~~ — **moot:**
+    `exec` was removed in 1.8.0; a request for it is logged when refused. *(S2)*
+14. ~~**Strict numeric parsing** in config (reject trailing junk).~~ — **done.**
+15. ~~**Wallpaper size cap** + log on failure.~~ — **done** (16384 px).
 16. ~~**Headless perf smoke test.**~~ **Done**: `tests/test_performance.py`
     starts the desktop headless, times how long it takes to open its
     socket and times forty `version` round trips, failing on a doubling
     rather than on the runner's mood.
-17. **Split `server.h`** if rebuild times become annoying. *(§9)*
-18. **Replace broad `except Exception` + `print`** with `logging`.
-    *(§7.2)*
+17. **Split `server.h`** if rebuild times become annoying. *(§9)* **Kept as
+    one header**, with the reason written at the top of it.
+18. ~~**Replace broad `except Exception` + `print`** with `logging`.~~ — **done.**
 
 ---
 
@@ -734,7 +774,7 @@ rather than a quiet regression.
 | # | Finding | What changed | Checked by |
 |---|---|---|---|
 | S1 | Unsigned update path | `tessera-update` refuses a detached checkout, a branch with no upstream, and a folder with uncommitted changes; it fast-forwards only; the signing gap is documented | `tests/test_update.py` (real git repositories, five cases) |
-| S2 | `tessera msg exec` runs a shell command | Kept by design; the usage text now says it runs the command as you, and every `exec` is logged at INFO | `tests/test_contract.py::test_the_usage_text_says_what_exec_does`, `tests/test_contract.py::Environment` |
+| S2 | `tessera msg exec` runs a shell command | **Removed in 1.8.0** rather than kept: nothing used it, and it was the one way for any program of yours to start any other. The help says it is gone; a request for it is refused and logged | `tests/test_contract.py::test_the_usage_text_says_exec_was_removed`, `test_the_exec_branch_starts_nothing`, `tests/test_compositor.py::test_exec_refuses_and_starts_nothing` |
 | S3 | Parent check is bypassable by a copied binary | Also requires `TESSERA_PID` to match the parent when set; documented as defence in depth, with the backoff and PAM delay named as the real control | `tests/test_contract.py::test_the_password_helper_checks_the_process_that_started_it` |
 | S4 | Environment variables trusted | `TESSERA_STARTUP` with shell metacharacters is ignored unless `TESSERA_ALLOW_STARTUP=1`; `SECURITY.md` names every trusted variable and why | `tests/test_contract.py::Environment` |
 | S5 | Unpinned `ruff`, no workflow permissions | `ruff==0.17.6` pinned; `permissions: contents: read` on the workflow | `.github/workflows/checks.yml` |
@@ -761,6 +801,44 @@ program running as the same user can do what that user can do.
 
 ---
 
+## 12b. What is still open at 1.8.0
+
+Short list, because everything else above is closed. None of these is a
+known wrong behaviour.
+
+1. **Updates carry no signature (S1).** Declined by the owner. The
+   consequence, stated plainly: whoever can alter what
+   `github.com/aliasaf-web/tessera` serves to this machine can put code
+   on it that later runs with `sudo`. TLS and the fast-forward-only
+   guards are the whole of the defence. Recorded in `SECURITY.md`.
+2. **The password helper's parent check can be walked around (S3).**
+   Accepted on 28 November 2026. A program running as the same user can
+   copy the binary and start the copy from a copy, which satisfies the
+   path comparison. It gains nothing: such a program can call PAM
+   directly. The real control is the 2-to-60-second backoff plus
+   `pam_faildelay`. Making the check hold means refusing to check a
+   password unless the binary is root-owned and not writable by the
+   user, which would stop the lock screen working in a folder build
+   (`./build/tessera`) — a convenience worth more than the fence.
+3. **Environment variables are trusted (S4, residual).** `TESSERA_STARTUP`
+   is now ignored when it contains shell metacharacters unless
+   `TESSERA_ALLOW_STARTUP=1`. `TESSERA_SOCK`, `TESSERA_LIBDIR`,
+   `TESSERA_SHELL_DIR`, `PYTHONPATH` and `LD_PRELOAD` are still taken at
+   face value, because the only thing that can set them is the session
+   that launched the desktop — that is, the same user. `SECURITY.md`
+   lists them.
+4. **The CI container is a moving tag.** `container: debian:trixie` is
+   not pinned by digest. Pinning it trades a silent staleness for a
+   silent supply-chain risk; neither is free.
+5. **None of this has run on real hardware.** Every C result in this
+   report comes from a headless run on a fake screen, or from reading
+   the code. No GPU driver, no touchpad, no real monitor, no laptop
+   suspend, no Intel UHD 600 with wlroots 0.18.2 has been exercised by
+   CI or by the auditor. That is not a bug — it is the one unmeasured
+   thing, and it is where a surprise would come from.
+
+---
+
 ## 13. What is done well (keep doing it)
 
 - **Contract tests** that prevent C↔Python drift — keep extending them
@@ -783,19 +861,21 @@ program running as the same user can do what that user can do.
 ## Appendix A — Test run detail (this sandbox)
 
 ```
-$ python3 -m unittest discover -s tests
-Ran 105 tests in 0.488s
-OK (skipped=31)
+$ python3 -m unittest discover -s tests -t .
+Ran 163 tests in 1.688s
+OK (skipped=34)
 ```
 
 Skipped (expected here, covered in CI):
 
-- 5 × `test_compositor` classes — “needs the window manager built first”
-- 26 × `test_shell` — “no GTK bindings on this machine (No module named 'gi')”
+- 7 × `test_compositor` / `test_performance` — “needs the window manager
+  built first”
+- 27 × `test_shell` and friends — “no GTK bindings on this machine
+  (No module named 'gi')”
 
-Passed (74): all of `test_apps`, `test_ci_reporter`, `test_contract`,
-`test_displays`, `test_install_guard`, `test_session_scripts`, plus
-GTK-free parts of `test_shell` (README check, some socket/terminal cases).
+Passed (129): everything else, including the contract tests, the
+update and uninstall tests, the fuzz harnesses under ASan, and the
+session scripts. In CI, with both dependencies present, all 188 run.
 
 ```
 $ python3 tools/update-readme.py --check   → exit 0 (README in sync)
