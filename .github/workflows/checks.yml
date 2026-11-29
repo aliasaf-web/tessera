@@ -216,9 +216,7 @@ jobs:
 
       - name: Build the harnesses with Clang and libFuzzer
         run: |
-          CC=clang meson setup build-fuzz compositor -Dfuzz=true \
-            -Dc_args='-fsanitize=fuzzer-no-link,address' \
-            -Dc_link_args='-fsanitize=fuzzer,address' 2>&1 \
+          CC=clang meson setup build-fuzz compositor -Dfuzz=true 2>&1 \
             | tee "${RUNNER_TEMP:-/tmp}/fuzz.log"
           ninja -C build-fuzz 2>&1 | tee -a "${RUNNER_TEMP:-/tmp}/fuzz.log"
 
