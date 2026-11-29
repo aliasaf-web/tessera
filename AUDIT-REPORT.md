@@ -516,18 +516,25 @@ integration.
 - Trade-off: broad `except Exception` + `print` can hide bugs.
   Consider `logging` with levels so `TESSERA_DEBUG` can surface them.
   *Info.*
-- `Network._follow` (`services.py:760`): if two connects target the
+- ~~`Network._follow` (`services.py:760`): if two connects target the
   same active-connection path, the second overwrites
   `_waiting[path]` and the first caller’s `done` is never invoked
-  (UI stays `busy`). Rapid double-click on two networks is the
-  trigger. Fix: queue waiters or key by attempt. *Low.*
-- Screenshot filename uses 1-second resolution
+  (UI stays `busy`).~~ **Verified fixed** (29 November 2026): `_waiting`
+  is a list per path (`setdefault(..., []).append(check)`), `unregister`
+  removes one waiter and deletes the key only when the list is empty,
+  and each waiter carries its own timeout. Two callers on one path are
+  each told once.
+- ~~Screenshot filename uses 1-second resolution
   (`Screenshot %Y-%m-%d %H-%M-%S.png`); two captures in the same
-  second overwrite. Add microseconds or a counter. *Low.*
-- `theme.py:apply_app_theme` writes `~/.config/gtk-3.0/settings.ini`
-  non-atomically (plain `open(..., "w")`), unlike the config writer.
-  A crash mid-write leaves a truncated file. Use the same
-  mkstemp+replace pattern. *Low.*
+  second overwrite.~~ **Verified fixed**: `main.py` numbers a second
+  capture in the same second (`… (2).png`), checking the folder before
+  grim is started. Still best-effort by nature — grim writes the file a
+  moment later — but no longer silent.
+- ~~`theme.py:apply_app_theme` writes `~/.config/gtk-3.0/settings.ini`
+  non-atomically (plain `open(..., "w")`).~~ **Verified fixed**: it now
+  calls `write_atomically`, the same temporary-file-and-replace the
+  config writer uses, and swallows only `OSError` — a read-only home is
+  not fatal, a half-written file is.
 - `settings.py:run_update` builds
   `"tessera-update; echo; printf ...; read _"` as a `sh -c` string
   passed to the terminal. The string is static (no user input), so
@@ -681,7 +688,7 @@ over HTTPS (S1). No mirror, no signature.
    *(S5 — 5 minutes)*
 3. **Sign release tags and verify in `tessera-update`** before running
    the installer. *(S1 — the only Medium that is not by-design)*
-4. **Fix `Network._follow` waiter overwrite** (queue waiters per path).
+4. ~~**Fix `Network._follow` waiter overwrite**~~ — done; waiters were already queued per path.
    *(§7.2 — small, user-visible hang)*
 5. **Atomic write for `gtk-3.0/settings.ini`** (reuse mkstemp pattern).
    *(§7.2)*
@@ -695,7 +702,7 @@ over HTTPS (S1). No mirror, no signature.
 8. **Add `CHANGELOG.md` + `ARCHITECTURE.md` + `CONTRIBUTING.md`.**
    *(§10)*
 9. **Store the power-key inhibit fd** like the sleep one. *(§7.1.2)*
-10. **Screenshot filename uniqueness** (microseconds/counter). *(§7.2)*
+10. ~~**Screenshot filename uniqueness**~~ — done; a second capture in the same second is numbered.
 11. **Branch check in `tessera-update`** (refuse non-`main` without flag).
     *(§7.3)*
 12. **ARM64 CI job** (Debian trixie arm64 container). *(§5)*
