@@ -90,9 +90,10 @@ To try the desktop without installing it, from a text console:
 buffer helpers. It needs Clang:
 
 ```sh
-CC=clang meson setup build-fuzz compositor -Dfuzz=true \
-  -Dc_args='-fsanitize=fuzzer-no-link,address' \
-  -Dc_link_args='-fsanitize=fuzzer,address'
+# Debian ships Clang and its sanitizer runtimes as separate packages; without
+# the second, `-fsanitize=address` cannot link.
+sudo apt install clang "libclang-rt-$(clang -dumpversion | cut -d. -f1)-dev"
+CC=clang meson setup build-fuzz compositor -Dfuzz=true
 ninja -C build-fuzz
 ./build-fuzz/fuzz-config -max_total_time=60
 ./build-fuzz/fuzz-json   -max_total_time=60

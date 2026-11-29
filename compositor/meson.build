@@ -176,23 +176,37 @@ test('tiling', executable('tile_test', 'tests/tile_test.c',
 # them over a fixed pile of junk, so they cannot rot unnoticed.
 if get_option('fuzz')
 	fuzz_include = include_directories('src')
+	# The sanitizer flags belong to these targets, not to the command line.
+	# Passed as -Dc_link_args, they are used for meson's own compiler check too,
+	# which links a program with no LLVMFuzzerTestOneInput in it and fails with
+	# "clang cannot compile programs" - a message about the harness, not the
+	# compiler. Here the compiler is checked with ordinary flags and only these
+	# three programs get fuzzing.
+	fuzz_args = ['-fsanitize=fuzzer-no-link,address']
+	fuzz_link_args = ['-fsanitize=fuzzer,address']
 	executable(
 		'fuzz-config',
 		files('fuzz/fuzz_config.c', 'src/config_file.c'),
 		include_directories: fuzz_include,
 		dependencies: math,
+		c_args: fuzz_args,
+		link_args: fuzz_link_args,
 		install: false,
 	)
 	executable(
 		'fuzz-json',
 		files('fuzz/fuzz_json.c', 'src/json.c'),
 		include_directories: fuzz_include,
+		c_args: fuzz_args,
+		link_args: fuzz_link_args,
 		install: false,
 	)
 	executable(
 		'fuzz-buf',
 		files('fuzz/fuzz_buf.c'),
 		include_directories: fuzz_include,
+		c_args: fuzz_args,
+		link_args: fuzz_link_args,
 		install: false,
 	)
 endif
