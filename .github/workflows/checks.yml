@@ -197,6 +197,21 @@ jobs:
             libdrm-dev libsystemd-dev libpam0g-dev libxcb1-dev libxcb-icccm4-dev \
             libxcb-ewmh-dev
 
+      # Clang installs the compiler and leaves its runtime to a package of its
+      # own, versioned like the compiler: without it `-fsanitize=address` cannot
+      # link, and meson reports that as "clang cannot compile programs", which
+      # names neither the missing thing nor the fix. Asked for by version, so
+      # that the day Debian moves to a newer clang this says which package to
+      # add rather than failing obscurely.
+      - name: Install Clang's sanitizer runtimes
+        run: |
+          version="$(clang -dumpversion | cut -d. -f1)"
+          echo "clang $version"
+          apt-get install -y --no-install-recommends "libclang-rt-${version}-dev" || {
+            echo "::error::no libclang-rt-${version}-dev; the fuzzers cannot link without it"
+            exit 1
+          }
+
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8  # v7.0.1
 
       - name: Build the harnesses with Clang and libFuzzer
