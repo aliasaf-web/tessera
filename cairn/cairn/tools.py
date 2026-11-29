@@ -52,7 +52,11 @@ class Tools:
         """
         if not isinstance(name, str) or not name.strip():
             raise ValueError("no path given")
-        candidate = pathlib.Path(name)
+        # A model that sends " hello.txt", with a space in front, means
+        # hello.txt. Left alone the space becomes part of the name, and a folder
+        # appears called " Cairn-test" - which is what happened the first time a
+        # small model was asked to make one.
+        candidate = pathlib.Path(name.strip())
         if candidate.is_absolute():
             raise ValueError(
                 f"{name} is an absolute path; give a path inside {self.root}")

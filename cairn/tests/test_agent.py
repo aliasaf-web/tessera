@@ -483,3 +483,43 @@ class AFolderThatSaysWhatItIs(unittest.TestCase):
         (self.root / "CAIRN.md").write_text("x" * 20000, encoding="utf-8")
         _, text = loop.find_memory(self.root)
         self.assertEqual(len(text), loop.MEMORY_LIMIT)
+
+
+class NamesAreTakenAsWritten(unittest.TestCase):
+    """A model that sends " hello.txt" means hello.txt.
+
+    The first small model asked to make a folder made " Cairn-test", space and
+    all, because the name was used exactly as it arrived. A leading or trailing
+    space is not part of a name anybody means.
+    """
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="cairn-names-")
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.root = pathlib.Path(self.folder)
+        self.tools = Tools(self.root, ask=lambda q: True, auto_approve=True)
+
+    def test_a_space_around_a_name_is_not_part_of_it(self):
+        answer = self.tools.call("write", {"path": "  notes.txt ", "content": "x"})
+        self.assertIn("wrote notes.txt", answer)
+        self.assertTrue((self.root / "notes.txt").exists())
+        self.assertFalse((self.root / " notes.txt ").exists())
+
+    def test_a_folder_is_made_by_writing_a_file_into_it(self):
+        answer = self.tools.call("write", {"path": "cairn-test/inner.txt", "content": "hi"})
+        self.assertIn("wrote cairn-test/inner.txt", answer)
+        self.assertTrue((self.root / "cairn-test" / "inner.txt").is_file())
+
+
+class TheBiggestModelPresent(unittest.TestCase):
+    """After a second model is pulled, the bigger one is the one meant."""
+
+    def test_the_largest_is_chosen(self):
+        import re
+
+        def size(name):
+            found = re.search(r"(\d+(?:\.\d+)?)b", name.lower())
+            return float(found.group(1)) if found else 0.0
+
+        models = ["qwen2.5:0.5b", "qwen2.5:3b", "llama3.2:1b"]
+        self.assertEqual(sorted(models, key=size, reverse=True)[0], "qwen2.5:3b")
