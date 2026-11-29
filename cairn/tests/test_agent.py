@@ -857,3 +857,72 @@ class TheHourAsWellAsTheDay(unittest.TestCase):
         system = agent.messages[0]["content"]
         self.assertIn("the time is", system)
         self.assertIn(datetime.datetime.now().astimezone().strftime("%H:%M"), system)
+
+
+class WordsAsTheyAreWritten(unittest.TestCase):
+    """A streamed answer, put back together into the message it makes.
+
+    Twelve seconds of blank screen reads as a broken program; the same twelve
+    seconds with words arriving reads as work. The message that comes out has to
+    be identical either way, including the tool calls, which arrive in pieces.
+    """
+
+    def lines(self, *pieces):
+        return [f"data: {json.dumps(piece)}" for piece in pieces] + ["data: [DONE]"]
+
+    def test_pieces_arrive_and_are_joined(self):
+        said = []
+        pieces = self.lines(
+            {"choices": [{"delta": {"content": "Hel"}}]},
+            {"choices": [{"delta": {"content": "lo"}}]},
+        )
+        message = api.read_stream(iter(p.encode() for p in pieces), said.append)
+        self.assertEqual(said, ["Hel", "lo"])
+        self.assertEqual(message["content"], "Hello")
+        self.assertNotIn("tool_calls", message)
+
+    def test_a_tool_call_split_across_pieces_is_one_call(self):
+        pieces = self.lines(
+            {"choices": [{"delta": {"tool_calls": [
+                {"index": 0, "function": {"name": "write", "arguments": '{"path":'}}]}}]},
+            {"choices": [{"delta": {"tool_calls": [
+                {"index": 0, "function": {"arguments": ' "a.txt"}'}}]}}]},
+        )
+        message = api.read_stream(iter(p.encode() for p in pieces), lambda t: None)
+        self.assertEqual(len(message["tool_calls"]), 1)
+        function = message["tool_calls"][0]["function"]
+        self.assertEqual(function["name"], "write")
+        self.assertEqual(json.loads(function["arguments"]), {"path": "a.txt"})
+
+    def test_a_server_that_ignores_the_request_still_answers(self):
+        from cairn import api as api_module
+        body = json.dumps({"choices": [{"message": {"content": "whole", "tool_calls": []}}]})
+
+        class Whole:
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+            def __iter__(self):
+                return iter([body.encode()])
+            def read(self):
+                return body.encode()
+
+        said = []
+        message = api.chat({"base_url": "http://x", "model": "m", "api_key": "k"},
+                           [], [], opener=lambda request, timeout=None: Whole(),
+                           on_text=said.append)
+        self.assertEqual(message["content"], "whole")
+        self.assertEqual(said, [], "nothing was streamed, so nothing should be echoed")
+
+    def test_the_agent_prints_what_it_is_given_as_it_comes(self):
+        said = []
+        def streaming(settings, messages, tools, timeout=None, on_text=None):
+            for word in ("It ", "is ", "noon."):
+                on_text(word)
+            return {"content": "It is noon.", "tool_calls": []}
+        agent = loop.Agent({"model": "m"}, Tools(tempfile.mkdtemp(), ask=lambda q: True,
+                                                 auto_approve=True), say=said.append, chat=streaming)
+        agent.run("what time is it")
+        self.assertIn("It ", said)
+        self.assertIn("noon.", said)

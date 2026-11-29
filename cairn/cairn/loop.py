@@ -164,7 +164,26 @@ class Agent:
         import time
 
         started = time.monotonic()
-        message = self.chat(self.settings, self.messages, TOOLS, timeout=self.api_timeout)
+
+        def piece(text):
+            # Words as they are written, on the line the wait began.
+            piece.written = True
+            try:
+                self.say(text, end="", flush=True)
+            except TypeError:
+                # A collector that takes one argument; still say the words.
+                self.say(text)
+
+        piece.written = False
+        try:
+            message = self.chat(self.settings, self.messages, TOOLS,
+                                timeout=self.api_timeout, on_text=piece)
+        except TypeError:
+            # A provider or a test double that does not take on_text.
+            message = self.chat(self.settings, self.messages, TOOLS,
+                                timeout=self.api_timeout)
+        if piece.written:
+            self.say("")
         spent = time.monotonic() - started
         if spent >= 5:
             # A number, so a slow machine is a quantity rather than a feeling.
