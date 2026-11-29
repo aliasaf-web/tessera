@@ -409,29 +409,30 @@ static int client_readable(int fd, uint32_t mask, void *data) {
 	}
 	client->len += n;
 	client->buf[client->len] = '\0';
-	char *start = client->buf;
-	char *nl;
-	while ((nl = strchr(start, '\n')) != NULL) {
-		*nl = '\0';
-		if (nl > start && nl[-1] == '\r') {
-			nl[-1] = '\0';
+	/* Where each request ends is decided by ipc_line.c, which is fuzzed; what
+	 * to do with a request is decided here. */
+	char line[TS_IPC_LINE_MAX];
+	for (;;) {
+		size_t consumed = 0;
+		enum ipc_line_result result = ipc_line_next(client->buf, client->len,
+				&client->split, line, sizeof(line), &consumed);
+		if (consumed == 0) {
+			break;
 		}
-		if (client->discarding) {
-			client->discarding = false;
-		} else if (*start) {
-			handle_command(client, start);
-		}
-		start = nl + 1;
-	}
-	size_t rest = client->len - (start - client->buf);
-	memmove(client->buf, start, rest);
-	client->len = rest;
-	if (client->len >= sizeof(client->buf) - 1) {
-		/* The request does not fit: refuse it and skip the rest of it. */
-		if (!client->discarding) {
+		memmove(client->buf, client->buf + consumed, client->len - consumed);
+		client->len -= consumed;
+		if (result == IPC_LINE_READY) {
+			handle_command(client, line);
+		} else if (result == IPC_LINE_TOO_LONG) {
 			client_write(client, "{\"ok\":false,\"error\":\"request too long\"}");
 		}
-		client->discarding = true;
+	}
+	if (client->len >= sizeof(client->buf) - 1) {
+		/* The request does not fit: refuse it and skip the rest of it. */
+		if (!client->split.discarding) {
+			client_write(client, "{\"ok\":false,\"error\":\"request too long\"}");
+		}
+		client->split.discarding = true;
 		client->len = 0;
 	}
 	return 0;

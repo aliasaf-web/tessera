@@ -85,6 +85,7 @@ sources = files(
 	'src/idle.c',
 	'src/input.c',
 	'src/ipc.c',
+	'src/ipc_line.c',
 	'src/json.c',
 	'src/layer.c',
 	'src/layout.c',
@@ -164,6 +165,8 @@ test('who asked', executable('proc_test', 'tests/proc_test.c', 'src/proc.c',
 test('JSON text', executable('json_test', 'tests/json_test.c', 'src/json.c',
 	build_by_default: false))
 test('text buffers', executable('buf_test', 'tests/buf_test.c', build_by_default: false))
+test('socket lines', executable('ipc_line_test', 'tests/ipc_line_test.c', 'src/ipc_line.c',
+	include_directories: include_directories('src'), build_by_default: false))
 test('tiling', executable('tile_test', 'tests/tile_test.c',
 	dependencies: wlroots.partial_dependency(compile_args: true, includes: true),
 	build_by_default: false))
@@ -204,6 +207,14 @@ if get_option('fuzz')
 	executable(
 		'fuzz-buf',
 		files('fuzz/fuzz_buf.c'),
+		include_directories: fuzz_include,
+		c_args: fuzz_args,
+		link_args: fuzz_link_args,
+		install: false,
+	)
+	executable(
+		'fuzz-ipc',
+		files('fuzz/fuzz_ipc.c', 'src/ipc_line.c'),
 		include_directories: fuzz_include,
 		c_args: fuzz_args,
 		link_args: fuzz_link_args,

@@ -488,23 +488,21 @@ integration.
 
 **Minor issues:**
 
-1. **Lenient numeric parsing** (`config_file.c`): `parse_time` accepts
-   `"20:00garbage"`, `parse_scale`/`atof` accepts `"1.25abc"`,
-   display mode accepts trailing junk. Harmless (values are clamped),
-   but strict parsing would catch typos earlier. *Low.*
-2. **`take_power_key` fd leak-by-design** (`logind.c:44`): `fcntl(F_DUPFD_CLOEXEC)`
-   result is discarded; the dup’d fd stays open for the session
-   lifetime (intended for the inhibit) but is never stored, so it
-   cannot be closed on shutdown except by process exit. Works, but
-   store it like `sleep_inhibit_fd` for symmetry. *Low.*
-3. **`config_read_keyboard` comment check** (`config_file.c:51`):
-   `line[0] == '#'` is checked before `trim`, so indented comments
-   are not skipped (they then fail the `=` check and are skipped
-   anyway unless they contain `=`). Cosmetic. *Info.*
-4. **Wallpaper size uncapped** (`wallpaper.c`): `pw/ph` from
-   `area * scale` with scale up to 4.0. Cairo failure is handled
-   (status checked), so worst case is a failed wallpaper, not a crash.
-   Consider an explicit cap + log. *Info.*
+1. ~~**Lenient numeric parsing** (`config_file.c`).~~ **Verified fixed**:
+   `parse_time`, `parse_scale` and `parse_int` all require the whole
+   string to be consumed (`*end != '\0'`), so `20:00garbage` and
+   `1.25abc` are refused rather than half-read. `tests/config-sample`
+   and `compositor/tests/config-limits-sample` cover the edges.
+2. ~~**`take_power_key` fd leak-by-design** (`logind.c`).~~ **Verified
+   fixed**: the descriptor is stored in `server->power_inhibit_fd`, the
+   same way `sleep_inhibit_fd` is, so shutdown closes it.
+3. ~~**`config_read_keyboard` comment check** (`config_file.c`).~~
+   **Verified fixed**: the line is trimmed first, then `s[0] == '#'` is
+   checked, so an indented comment is skipped as a comment.
+4. ~~**Wallpaper size uncapped** (`wallpaper.c`).~~ **Verified fixed**:
+   the surface is refused when the scale is above 8 or the area above
+   16384 pixels a side, with the reason in a log line, so an absurd
+   setting cannot ask for a surface no screen needs.
 
 ### 7.2 Python — error handling and resilience
 
@@ -513,9 +511,10 @@ integration.
   and keeps listening. `ipc.send` returns `None` on failure instead
   of raising. `run`/`run_async` handle `OSError`/timeout. This is
   the right posture for a shell that must never crash the desktop.
-- Trade-off: broad `except Exception` + `print` can hide bugs.
-  Consider `logging` with levels so `TESSERA_DEBUG` can surface them.
-  *Info.*
+- ~~Trade-off: broad `except Exception` + `print` can hide bugs.~~
+  **Verified fixed**: the shell logs through `shell/tessera_shell/log.py`
+  with levels, and there is no bare `print(` left in it, so
+  `TESSERA_DEBUG` can surface what a broad catch swallowed.
 - ~~`Network._follow` (`services.py:760`): if two connects target the
   same active-connection path, the second overwrites
   `_waiting[path]` and the first caller’s `done` is never invoked
@@ -696,9 +695,11 @@ over HTTPS (S1). No mirror, no signature.
 
 ### Do next
 
-7. **Fuzz harnesses** for `config_file.c`, `ipc.c` line parser,
-   `json_escape`, `buf_append` (libFuzzer, run briefly in CI).
-   *(§6)*
+7. ~~**Fuzz harnesses**, run briefly in CI.~~ **Done**: four harnesses —
+   `config_file.c`, `json.c`, `buf.h` and now the socket's line splitter,
+   which was extracted from `ipc.c` into `src/ipc_line.c` so that it could
+   be fuzzed at all. Sixty seconds each on every pull request, in the
+   `fuzz` job, with the tail of a failing run printed on the check.
 8. **Add `CHANGELOG.md` + `ARCHITECTURE.md` + `CONTRIBUTING.md`.**
    *(§10)*
 9. **Store the power-key inhibit fd** like the sleep one. *(§7.1.2)*
@@ -713,8 +714,10 @@ over HTTPS (S1). No mirror, no signature.
 14. **Strict numeric parsing** in config (reject trailing junk).
     *(§7.1.1)*
 15. **Wallpaper size cap** + log on failure. *(§7.1.4)*
-16. **Headless perf smoke test** (IPC round-trip, startup time).
-    *(§8)*
+16. ~~**Headless perf smoke test.**~~ **Done**: `tests/test_performance.py`
+    starts the desktop headless, times how long it takes to open its
+    socket and times forty `version` round trips, failing on a doubling
+    rather than on the runner's mood.
 17. **Split `server.h`** if rebuild times become annoying. *(§9)*
 18. **Replace broad `except Exception` + `print`** with `logging`.
     *(§7.2)*

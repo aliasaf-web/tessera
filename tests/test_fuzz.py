@@ -57,6 +57,7 @@ EXTRA = {
     "config": ["config_file.c"],
     "json": ["json.c"],
     "buf": [],
+    "ipc": ["ipc_line.c"],
 }
 
 # Junk that looks like the real thing in the places that matter: long lines,
@@ -132,6 +133,9 @@ class Harnesses(unittest.TestCase):
 
     def test_the_buffer_builder_survives_junk(self):
         self.run_one("buf")
+
+    def test_the_socket_line_splitter_survives_junk(self):
+        self.run_one("ipc")
 
 
 if __name__ == "__main__":
