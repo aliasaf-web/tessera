@@ -68,7 +68,32 @@ def probe_local(base_url, timeout=3):
     return models or []
 
 
-def run_local():
+def model_size(name):
+    """The billion count in a model's name, for putting the biggest first."""
+    import re
+
+    found = re.search(r"(\d+(?:\.\d+)?)b", name.lower())
+    return float(found.group(1)) if found else 0.0
+
+
+def working_model(models, try_model):
+    """The biggest model that actually answers, and why the others did not.
+
+    Bigger is usually better and occasionally impossible: a cloud model with no
+    credits answers 402, and a model too big for the memory times out. Choosing
+    by name alone picked the one that could not run, and the person found out
+    afterwards, in a job.
+    """
+    problems = []
+    for model in sorted(models, key=model_size, reverse=True):
+        problem = try_model(model)
+        if problem is None:
+            return model, problems
+        problems.append((model, problem))
+    return None, problems
+
+
+def run_local(try_model=None):
     """Use a model on this machine: no account, no key, no internet."""
     settings = dict(config.DEFAULTS)
     settings.update(config.LOCAL)
@@ -81,15 +106,40 @@ def run_local():
         print("    ollama pull qwen2.5:0.5b\n")
         print("Then run 'cairn local' again and it will find it by itself.")
         return 1
-    if models:
-        settings["model"] = models[0]
-        print(f"found: {', '.join(models[:5])}")
-    else:
+    if not models:
         print("the service is running but has no model pulled; using "
               f"{settings['model']} (ollama pull {settings['model']})")
+        path = config.save(settings)
+        print(f"\nUsing {settings['model']} at {settings['base_url']}")
+        print(f"Saved to {path}.")
+        return 0
+
+    print(f"found: {', '.join(models)}")
+    if try_model is None:
+        def try_model(model):
+            """Ask the model for one word. An error here is the error a job would hit."""
+            from . import api
+
+            candidate = dict(settings)
+            candidate["model"] = model
+            try:
+                api.chat(candidate, [{"role": "user", "content": "hi"}], [], timeout=180)
+            except api.ApiError as exc:
+                return str(exc)
+            return None
+
+    chosen, problems = working_model(models, try_model)
+    for model, problem in problems:
+        print(f"  {model} did not answer: {problem}")
+    if chosen is None:
+        print("\nNo model here answered, so nothing was changed. The messages above")
+        print("are what each one said; the smallest usually works.")
+        return 1
+    settings["model"] = chosen
     path = config.save(settings)
-    print(f"\nUsing {settings['model']} at {settings['base_url']}")
-    print(f"Saved to {path}. No key, no account, nothing leaves this machine.")
+    note = "" if config.is_local(settings["base_url"]) else ""
+    print(f"\nUsing {chosen} at {settings['base_url']}")
+    print(f"Saved to {path}. No key, no account.{note}")
     return 0
 
 

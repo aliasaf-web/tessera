@@ -325,7 +325,8 @@ class AModelOnThisMachine(unittest.TestCase):
         address = self.serve({"data": [{"id": "llama3.2:1b"}, {"id": "other"}]})
         with unittest.mock.patch.object(
                 config, "LOCAL", dict(config.LOCAL, base_url=address)):
-            self.assertEqual(cli.run_local(), 0)
+            # Each model is asked before it is chosen; here both answer.
+            self.assertEqual(cli.run_local(try_model=lambda model: None), 0)
             saved = json.loads(config.config_path().read_text(encoding="utf-8"))
         self.assertEqual(saved["model"], "llama3.2:1b")
         self.assertEqual(saved["base_url"], address)
@@ -716,3 +717,40 @@ class AKeyThatIsCheckedBeforeItIsKept(unittest.TestCase):
         with unittest.mock.patch("cairn.api.chat", side_effect=RuntimeError("no")):
             cli.run_gemini(ask=lambda q: "", say=said.append)
         self.assertIn("aistudio.google.com/apikey", " ".join(said))
+
+
+class OnlyAModelThatAnswers(unittest.TestCase):
+    """A model is chosen by asking it, not by reading its name.
+
+    'cairn local' picked gpt-oss:20b-cloud because 20 is bigger than 3, and the
+    cloud model answered 402 Payment Required - so the choice was made correctly
+    and still left the person with a model that could not work.
+    """
+
+    def test_the_biggest_that_answers_is_the_one_used(self):
+        from cairn import __main__ as cli
+        said = {"gpt-oss:20b-cloud": "402 Payment Required", "qwen2.5:3b": None}
+        chosen, problems = cli.working_model(list(said), lambda m: said[m])
+        self.assertEqual(chosen, "qwen2.5:3b")
+        self.assertEqual(problems, [("gpt-oss:20b-cloud", "402 Payment Required")])
+
+    def test_nothing_answering_is_not_a_choice(self):
+        from cairn import __main__ as cli
+        chosen, problems = cli.working_model(["a:1b", "b:2b"], lambda m: "refused")
+        self.assertIsNone(chosen)
+        self.assertEqual(len(problems), 2)
+
+    def test_sizes_are_read_from_names(self):
+        from cairn import __main__ as cli
+        self.assertEqual(cli.model_size("qwen2.5:0.5b"), 0.5)
+        self.assertEqual(cli.model_size("gpt-oss:120b-cloud"), 120.0)
+        self.assertEqual(cli.model_size("something-new"), 0.0)
+
+    def test_local_refuses_and_saves_nothing_when_none_answer(self):
+        from cairn import __main__ as cli, config
+        home = tempfile.mkdtemp(prefix="cairn-local-")
+        self.addCleanup(shutil.rmtree, home, True)
+        with unittest.mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": home}):
+            with unittest.mock.patch.object(cli, "probe_local", return_value=["a:1b"]):
+                self.assertEqual(cli.run_local(try_model=lambda m: "402"), 1)
+            self.assertFalse(config.config_path().exists())
