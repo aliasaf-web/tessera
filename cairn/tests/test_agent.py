@@ -19,7 +19,7 @@ import unittest.mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from cairn import api, loop  # noqa: E402
-from cairn.tools import Finished, Tools  # noqa: E402
+from cairn.tools import Tools  # noqa: E402
 
 
 def call(name, **arguments):
@@ -67,7 +67,8 @@ class AnAgentInAFolder(unittest.TestCase):
         (self.root / "hello.txt").write_text("one\ntwo\n", encoding="utf-8")
         script = [
             {"content": "", "tool_calls": [call("read", path="hello.txt")]},
-            {"content": "", "tool_calls": [call("write", path="hello.txt", content="one\ntwo\nthree\n")]},
+            {"content": "",
+             "tool_calls": [call("write", path="hello.txt", content="one\ntwo\nthree\n")]},
             {"content": "", "tool_calls": [call("finish", summary="added a line")]},
         ]
         agent, provider = self.agent(script)
@@ -76,7 +77,8 @@ class AnAgentInAFolder(unittest.TestCase):
         # The model was shown what it read: the tool's answer came back as a tool
         # message, which is the only way it can know the file's contents.
         last = provider.seen[-1]
-        self.assertTrue(any(m.get("role") == "tool" and "one" in m.get("content", "") for m in last))
+        tool_lines = [m for m in last if m.get("role") == "tool"]
+        self.assertTrue(any("one" in m.get("content", "") for m in tool_lines))
         # And the request itself was the first thing it was given.
         self.assertEqual(provider.seen[0][-1]["content"], "add a line")
         self.assertIn("added a line", self.said[-1])
@@ -142,7 +144,9 @@ class AnAgentInAFolder(unittest.TestCase):
         self.assertIn("stopped after 3 steps", self.said[-1])
 
     def test_finish_is_the_end_and_not_an_error(self):
-        agent, _ = self.agent([{"content": "", "tool_calls": [call("finish", summary="nothing to do")]}])
+        done = {"content": "",
+                "tool_calls": [call("finish", summary="nothing to do")]}
+        agent, _ = self.agent([done])
         self.assertEqual(agent.run("look"), 0)
         self.assertIn("nothing to do", self.said[-1])
 
@@ -456,7 +460,10 @@ class AFolderThatSaysWhatItIs(unittest.TestCase):
         return built, provider
 
     def test_the_notes_reach_the_model_before_it_is_asked_anything(self):
-        name, text = loop.find_memory(self.root) if (self.root / "CAIRN.md").exists() else (None, "")
+        if (self.root / "CAIRN.md").exists():
+            name, text = loop.find_memory(self.root)
+        else:
+            name, text = None, ""
         self.assertIsNone(name)
         (self.root / "CAIRN.md").write_text("This folder is a test.\nUse tab indentation.\n",
                                             encoding="utf-8")
@@ -895,7 +902,6 @@ class WordsAsTheyAreWritten(unittest.TestCase):
         self.assertEqual(json.loads(function["arguments"]), {"path": "a.txt"})
 
     def test_a_server_that_ignores_the_request_still_answers(self):
-        from cairn import api as api_module
         body = json.dumps({"choices": [{"message": {"content": "whole", "tool_calls": []}}]})
 
         class Whole:
@@ -921,8 +927,8 @@ class WordsAsTheyAreWritten(unittest.TestCase):
             for word in ("It ", "is ", "noon."):
                 on_text(word)
             return {"content": "It is noon.", "tool_calls": []}
-        agent = loop.Agent({"model": "m"}, Tools(tempfile.mkdtemp(), ask=lambda q: True,
-                                                 auto_approve=True), say=said.append, chat=streaming)
+        tools = Tools(tempfile.mkdtemp(), ask=lambda q: True, auto_approve=True)
+        agent = loop.Agent({"model": "m"}, tools, say=said.append, chat=streaming)
         agent.run("what time is it")
         self.assertIn("It ", said)
         self.assertIn("noon.", said)
@@ -976,8 +982,8 @@ class SaidOnceNotTwice(unittest.TestCase):
             for word in ("One ", "file."):
                 on_text(word)
             return {"content": "One file.", "tool_calls": []}
-        agent = loop.Agent({"model": "m"}, Tools(tempfile.mkdtemp(), ask=lambda q: True,
-                                                 auto_approve=True), say=said.append, chat=streaming)
+        tools = Tools(tempfile.mkdtemp(), ask=lambda q: True, auto_approve=True)
+        agent = loop.Agent({"model": "m"}, tools, say=said.append, chat=streaming)
         agent.run("what is there")
         joined = "|".join(said)
         # The pieces, once each - and no whole sentence printed afterwards.
