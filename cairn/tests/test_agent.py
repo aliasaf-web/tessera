@@ -1,0 +1,228 @@
+"""What the loop does, with the model replaced by a script.
+
+The model is the one part that cannot be tested from here - it is somebody
+else's computer, and it answers differently every day. Everything else can be:
+the order of the steps, whether a refusal blocks the change, whether a path
+outside the folder is refused, and whether the run stops when the model says it
+is done. A fake provider makes those answers exact.
+"""
+
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+from cairn import api, loop  # noqa: E402
+from cairn.tools import Finished, Tools  # noqa: E402
+
+
+def call(name, **arguments):
+    return {"id": f"call-{name}", "type": "function",
+            "function": {"name": name, "arguments": json.dumps(arguments)}}
+
+
+class FakeProvider:
+    """Answers with a script of messages, in order, and records what it was sent."""
+
+    def __init__(self, messages):
+        self.script = list(messages)
+        self.seen = []
+
+    def __call__(self, settings, messages, tools, timeout=180, opener=None):
+        self.seen.append([dict(m) for m in messages])
+        if not self.script:
+            raise AssertionError("the loop asked more often than the script allows")
+        return self.script.pop(0)
+
+
+class AnAgentInAFolder(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="cairn-test-")
+        self.root = pathlib.Path(self.folder)
+        self.said = []
+        self.refusals = []
+
+    def tools(self, approve=True, auto=False):
+        def ask(question):
+            self.refusals.append(question)
+            return approve
+        return Tools(self.root, ask=ask, auto_approve=auto)
+
+    def agent(self, script, tools=None, **kwargs):
+        provider = FakeProvider(script)
+        built = loop.Agent({"model": "fake", "base_url": "http://localhost", "api_key": "k"},
+                           tools or self.tools(), say=self.said.append,
+                           chat=provider, **kwargs)
+        return built, provider
+
+    # ---------------------------------------------------------------- reading
+
+    def test_it_reads_before_it_writes_and_stops_when_told(self):
+        (self.root / "hello.txt").write_text("one\ntwo\n", encoding="utf-8")
+        script = [
+            {"content": "", "tool_calls": [call("read", path="hello.txt")]},
+            {"content": "", "tool_calls": [call("write", path="hello.txt", content="one\ntwo\nthree\n")]},
+            {"content": "", "tool_calls": [call("finish", summary="added a line")]},
+        ]
+        agent, provider = self.agent(script)
+        self.assertEqual(agent.run("add a line"), 0)
+        self.assertEqual((self.root / "hello.txt").read_text(encoding="utf-8"), "one\ntwo\nthree\n")
+        # The model was shown what it read: the tool's answer came back as a tool
+        # message, which is the only way it can know the file's contents.
+        last = provider.seen[-1]
+        self.assertTrue(any(m.get("role") == "tool" and "one" in m.get("content", "") for m in last))
+        # And the request itself was the first thing it was given.
+        self.assertEqual(provider.seen[0][-1]["content"], "add a line")
+        self.assertIn("added a line", self.said[-1])
+
+    def test_the_person_is_shown_the_change_and_asked(self):
+        (self.root / "notes.md").write_text("old\n", encoding="utf-8")
+        script = [{"content": "", "tool_calls": [call("write", path="notes.md", content="new\n")]},
+                  {"content": "", "tool_calls": [call("finish", summary="done")]}]
+        agent, _ = self.agent(script)
+        agent.run("change it")
+        question = self.refusals[0]
+        self.assertIn("-old", question.replace(" ", ""))
+        self.assertIn("+new", question.replace(" ", ""))
+
+    # --------------------------------------------------------------- refusing
+
+    def test_a_refusal_means_nothing_happens(self):
+        (self.root / "keep.txt").write_text("keep me\n", encoding="utf-8")
+        script = [{"content": "", "tool_calls": [call("write", path="keep.txt", content="gone")]},
+                  {"content": "", "tool_calls": [call("run", command="echo ran > marker")]},
+                  {"content": "", "tool_calls": [call("finish", summary="refused")]}]
+        agent, _ = self.agent(script, tools=self.tools(approve=False))
+        agent.run("change things")
+        self.assertEqual((self.root / "keep.txt").read_text(encoding="utf-8"), "keep me\n")
+        self.assertFalse((self.root / "marker").exists())
+
+    def test_it_refuses_to_reach_outside_the_folder(self):
+        tools = self.tools(auto=True)
+        for name in ("../../etc/passwd", "/etc/passwd"):
+            answer = tools.call("write", {"path": name, "content": "x"})
+            self.assertTrue(answer.startswith("refused:"), answer)
+        self.assertFalse(pathlib.Path("/etc/passwd").read_text(encoding="utf-8").startswith("x"))
+
+    # ---------------------------------------------------------------- running
+
+    def test_a_command_runs_in_the_folder_and_says_what_it_returned(self):
+        tools = self.tools(auto=True)
+        answer = tools.call("run", {"command": "pwd"})
+        self.assertIn("exit status 0", answer)
+        self.assertIn(str(self.root.resolve()), answer)
+
+    def test_a_failing_command_is_reported_not_hidden(self):
+        tools = self.tools(auto=True)
+        answer = tools.call("run", {"command": "exit 3"})
+        self.assertIn("exit status 3", answer)
+
+    def test_endless_output_is_cut_in_the_middle(self):
+        tools = self.tools(auto=True)
+        answer = tools.call("run", {"command": "yes a | head -n 20000"})
+        self.assertLess(len(answer), 21000)
+        self.assertIn("[cut]", answer)
+
+    # ------------------------------------------------------------------ edges
+
+    def test_an_unknown_tool_is_answered_rather_than_crashing(self):
+        tools = self.tools(auto=True)
+        self.assertIn("no tool called", tools.call("teleport", {}))
+
+    def test_the_step_limit_stops_a_model_that_never_finishes(self):
+        script = [{"content": "", "tool_calls": [call("list", path=".")]} for _ in range(5)]
+        agent, _ = self.agent(script, max_steps=3)
+        self.assertEqual(agent.run("do something"), 1)
+        self.assertIn("stopped after 3 steps", self.said[-1])
+
+    def test_finish_is_the_end_and_not_an_error(self):
+        agent, _ = self.agent([{"content": "", "tool_calls": [call("finish", summary="nothing to do")]}])
+        self.assertEqual(agent.run("look"), 0)
+        self.assertIn("nothing to do", self.said[-1])
+
+
+class ATalkingModel(unittest.TestCase):
+    """The answers around the model: a missing key, a refusal, a wrong shape."""
+
+    def settings(self, **over):
+        base = {"base_url": "http://localhost:1", "model": "m", "api_key": "k"}
+        base.update(over)
+        return base
+
+    def test_no_key_says_so_instead_of_failing_obscurely(self):
+        with self.assertRaises(api.ApiError) as caught:
+            api.chat(self.settings(api_key=""), [], [])
+        self.assertIn("cairn setup", str(caught.exception))
+
+    def test_an_answer_of_the_wrong_shape_is_explained(self):
+        class Answer:
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+            def read(self):
+                return b'{"unexpected": true}'
+        def opener(request, timeout=None):
+            return Answer()
+        with self.assertRaises(api.ApiError) as caught:
+            api.chat(self.settings(), [], [], opener=opener)
+        self.assertIn("not the shape expected", str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class OverTheRealSocket(unittest.TestCase):
+    """One exchange through an actual HTTP server, not a stand-in.
+
+    Everything else here replaces `chat()`. This one replaces nothing but the
+    provider: a tiny server on a random port speaks the OpenAI shape back, so
+    the request that goes out - the address, the header, the body - is checked
+    as bytes rather than assumed.
+    """
+
+    def test_the_request_and_the_answer_are_the_openai_shape(self):
+        import http.server
+        import threading
+
+        seen = {}
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", 0))
+                seen["path"] = self.path
+                seen["auth"] = self.headers.get("Authorization")
+                seen["body"] = json.loads(self.rfile.read(length))
+                answer = {"choices": [{"message": {"role": "assistant", "content": "ready"}}]}
+                body = json.dumps(answer).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            settings = {"base_url": f"http://127.0.0.1:{server.server_port}/v1",
+                        "model": "test-model", "api_key": "secret"}
+            message = api.chat(settings, [{"role": "user", "content": "hi"}], tools=[])
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        self.assertEqual(message["content"], "ready")
+        self.assertEqual(seen["path"], "/v1/chat/completions")
+        self.assertEqual(seen["auth"], "Bearer secret")
+        self.assertEqual(seen["body"]["model"], "test-model")
+        self.assertEqual(seen["body"]["messages"], [{"role": "user", "content": "hi"}])
+        self.assertEqual(seen["body"]["temperature"], 0)
