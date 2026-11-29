@@ -226,3 +226,49 @@ class OverTheRealSocket(unittest.TestCase):
         self.assertEqual(seen["body"]["model"], "test-model")
         self.assertEqual(seen["body"]["messages"], [{"role": "user", "content": "hi"}])
         self.assertEqual(seen["body"]["temperature"], 0)
+
+
+class OpeningFromTheMenu(unittest.TestCase):
+    """The button in the menu has to open something.
+
+    A desktop entry with Terminal=true asks the desktop for a terminal. When the
+    launcher does not honour that, Cairn starts with nowhere to draw, exits, and
+    the failure reads as "could not open" - which is what happened on the first
+    machine it was installed on. So the check here is that the entry does not ask
+    the desktop for a terminal at all, and that the program it runs looks for one
+    itself and says so when there is none.
+    """
+
+    def setUp(self):
+        self.root = pathlib.Path(__file__).resolve().parents[1]
+
+    def test_the_menu_entry_does_not_ask_the_desktop_for_a_terminal(self):
+        desktop = (self.root / "packaging" / "cairn.desktop").read_text(encoding="utf-8")
+        self.assertIn("Exec=cairn-window", desktop)
+        self.assertIn("Terminal=false", desktop)
+        package = (self.root / "package.sh").read_text(encoding="utf-8")
+        self.assertIn("usr/bin/cairn-window", package)
+
+    def test_it_finds_a_terminal_and_says_so_when_it_cannot(self):
+        import shutil
+        import subprocess
+        folder = tempfile.mkdtemp(prefix="cairn-path-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        fake = pathlib.Path(folder) / "termia"
+        calls = pathlib.Path(folder) / "calls"
+        fake.write_text(f'#!/bin/sh\necho "$@" > {calls}\n', encoding="utf-8")
+        fake.chmod(0o755)
+
+        environment = {"PATH": folder, "HOME": folder}
+        done = subprocess.run([str(self.root / "packaging" / "cairn-window")],
+                              capture_output=True, text=True, env=environment, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(calls.read_text(encoding="utf-8").strip(), "-e /usr/bin/cairn")
+
+        empty = pathlib.Path(folder) / "empty"
+        empty.mkdir()
+        done = subprocess.run([str(self.root / "packaging" / "cairn-window")],
+                              capture_output=True, text=True,
+                              env={"PATH": str(empty), "HOME": folder}, timeout=30)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("needs a terminal", done.stderr)

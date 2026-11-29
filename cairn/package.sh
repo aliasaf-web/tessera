@@ -11,6 +11,7 @@ VERSION="$(sed -n "s/^__version__ = \"\([^\"]*\)\".*/\1/p" cairn/__init__.py)"
 STAGE="build/pkg"
 rm -rf "$STAGE"
 install -Dm 755 packaging/cairn "$STAGE/usr/bin/cairn"
+install -Dm 755 packaging/cairn-window "$STAGE/usr/bin/cairn-window"
 install -Dm 644 packaging/cairn.desktop "$STAGE/usr/share/applications/cairn.desktop"
 install -Dm 644 README.md "$STAGE/usr/share/doc/cairn/README.md"
 for file in cairn/*.py; do
