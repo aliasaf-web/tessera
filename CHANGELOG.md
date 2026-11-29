@@ -12,6 +12,24 @@ git history (`git log --oneline`).
 
 Nothing yet.
 
+## 1.8.0 (29 November 2026)
+
+### Removed
+
+- **`tessera msg exec CMD` no longer exists.** It ran any command, as you, at
+  the request of any program running as you — which includes a program you had
+  deliberately confined with a sandbox, the one case where that is a real
+  escape rather than a roundabout way of doing what you could already do.
+  Nothing in Tessera used it: the terminal, files and browser keys run the
+  commands named in `tessera.conf`, and the bar uses the socket for windows,
+  workspaces, the lock and the settings. Asking for it now answers with the
+  reason and what to do instead, and starts nothing.
+
+### Changed
+
+- The `tessera msg` help no longer offers `exec` as a command; it says it was
+  removed and what replaced it.
+
 ## 1.7.17 (28 November 2026)
 
 ### Fixed

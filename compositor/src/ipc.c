@@ -343,13 +343,20 @@ static void handle_command(struct ts_ipc_client *client, char *line) {
 		if (focused) {
 			view_move_to_workspace(focused, atoi(arg));
 		}
-	} else if (strcmp(line, "exec") == 0 && arg) {
-		/* By design: `tessera msg exec` starts a program as the logged-in
-		 * user. The socket is only reachable by that user (0700 runtime
-		 * folder), so this grants nothing extra - but log it, so a
-		 * surprising command is at least findable afterwards. */
-		wlr_log(WLR_INFO, "Starting from the control socket: %s", arg);
-		server_spawn(arg);
+	} else if (strcmp(line, "exec") == 0) {
+		/* Removed in 1.8.0. It started any program, as the logged-in user, at
+		 * the request of any program running as that user - including one the
+		 * person had confined with a sandbox. Nothing in the desktop used it:
+		 * the terminal, files and browser keys run the commands in
+		 * tessera.conf. A refusal that says so is worth more than "unknown
+		 * command", which would read as a typo. */
+		wlr_log(WLR_INFO, "Refused a removed exec request: %s", arg ? arg : "");
+		client_write(client,
+				"{\"ok\":false,\"error\":\"exec was removed in 1.8.0: it let any "
+				"program of yours run any command. Run the command in a terminal; "
+				"the terminal, files and browser keys run what tessera.conf "
+				"names\"}");
+		return;
 	} else if (strcmp(line, "close") == 0) {
 		view_close(focused);
 	} else if (strcmp(line, "fullscreen") == 0) {
@@ -500,13 +507,15 @@ void ipc_finish(struct ts_server *server) {
 int ipc_client_main(int argc, char **argv) {
 	if (argc < 1) {
 		fprintf(stderr, "Usage: tessera msg COMMAND [ARGUMENT]\n"
-			"Commands: workspace N|next|prev [SCREEN], move-to-workspace N, focus ID, exec CMD,\n"
+			"Commands: workspace N|next|prev [SCREEN], move-to-workspace N, focus ID,\n"
 			"          close, fullscreen, float, lock, reload, logout, exit, state, outputs,\n"
-			"          subscribe, version, dpms on|off, night-light on|off|toggle, help\n"
+			"          subscribe, version, dpms on|off, night-light on|off|toggle, help,\n"
+			"          exec\n"
 			"\n"
-			"exec CMD runs CMD with /bin/sh as you, the user who is logged in. That is\n"
-			"the desktop's own privilege, no more: anything that can already run\n"
-			"programs as you can use it, and nothing else can reach the socket.\n");
+			"exec was removed in 1.8.0. It ran any command as you at the request of\n"
+			"anything running as you, which is how a confined program left its\n"
+			"confinement. Run the command in a terminal instead; the terminal, files\n"
+			"and browser keys run the commands named in tessera.conf.\n");
 		return 1;
 	}
 	/* The request is one line: the words separated by spaces. */
