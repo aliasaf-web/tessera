@@ -267,6 +267,8 @@ struct ts_touch_point {
 /* Longest request line, including its newline. */
 #define TS_IPC_LINE_MAX 1024
 
+#include "ipc_line.h"
+
 struct ts_ipc_client {
 	struct wl_list link;
 	struct ts_server *server;
@@ -274,7 +276,7 @@ struct ts_ipc_client {
 	struct wl_event_source *source;
 	bool subscribed;
 	uint64_t state_hash; /* the state it was last sent */
-	bool discarding; /* skipping the rest of a request that was too long */
+	struct ipc_line_split split; /* inside the tail of a refused request */
 	char buf[TS_IPC_LINE_MAX];
 	size_t len;
 	char *out;     /* lines waiting until the socket can take them */

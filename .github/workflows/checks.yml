@@ -228,11 +228,11 @@ jobs:
       - name: Run each harness for a minute
         run: |
           log="${RUNNER_TEMP:-/tmp}/fuzz.log"
-          mkdir -p corpus/config corpus/json corpus/buf
+          mkdir -p corpus/config corpus/json corpus/buf corpus/ipc
           # The real settings file is the best seed there is for the parser.
           cp data/config corpus/config/0001-real-config
           status=0
-          for target in config json buf; do
+          for target in config json buf ipc; do
             echo "== fuzz-$target, 60 seconds ==" | tee -a "$log"
             if ! ./build-fuzz/fuzz-$target -max_total_time=60 -rss_limit_mb=4096 \
                 -artifact_prefix="${RUNNER_TEMP:-/tmp}/crash-$target-" \
