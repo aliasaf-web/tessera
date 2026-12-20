@@ -53,8 +53,8 @@ ALLOWED_TAGS = re.compile(r"</?(b|i|u)>")
 
 def safe_markup(body):
     """Keep the simple formatting the spec allows, escape everything else."""
-    escaped = html.escape(html.unescape(re.sub(r"<a [^>]*>|</a>|<img[^>]*>", "", body)),
-                          quote=False)
+    stripped = re.sub(r"<a [^>]*>|</a>|<img[^>]*>", "", body)
+    escaped = html.escape(stripped, quote=False)
     escaped = re.sub(r"&lt;(/?)(b|i|u)&gt;", r"<\1\2>", escaped)
     try:
         Pango.parse_markup(escaped, -1, "\0")

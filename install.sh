@@ -448,6 +448,20 @@ if [ "$MODE" = "install" ]; then
 		# Keep only the loopback part; NetworkManager handles everything else.
 		printf '# Networks are managed by NetworkManager (Tessera quick settings).\n# The previous version of this file is in %s.before-tessera\n\nsource /etc/network/interfaces.d/*\n\nauto lo\niface lo inet loopback\n' "$IFACES" |
 			sudo tee "$IFACES" >/dev/null
+		# Warn if drop-in files still define interfaces that can conflict with NetworkManager.
+		if [ -d /etc/network/interfaces.d ]; then
+			IFACES_D_CONFLICT="$(sudo grep -lE '^[[:space:]]*iface[[:space:]]+[^[:space:]]+' /etc/network/interfaces.d/* 2>/dev/null | \
+				while IFS= read -r f; do
+					if sudo grep -E '^[[:space:]]*iface[[:space:]]+' "$f" 2>/dev/null | grep -qvE '^[[:space:]]*iface[[:space:]]+lo[[:space:]]'; then
+						printf '    %s\n' "$f"
+					fi
+				done || true)"
+			if [ -n "$IFACES_D_CONFLICT" ]; then
+				warn "  These files in /etc/network/interfaces.d/ also define network interfaces"
+				warn "  and may prevent NetworkManager from managing them:"
+				printf '%s\n' "$IFACES_D_CONFLICT"
+			fi
+		fi
 	fi
 	rm -f "$IFACES_COPY"
 	sudo systemctl enable NetworkManager >/dev/null 2>&1 || true
