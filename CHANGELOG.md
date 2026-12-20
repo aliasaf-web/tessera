@@ -10,7 +10,13 @@ git history (`git log --oneline`).
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+
+- **Taking a screenshot with Do not disturb on no longer ends in an error.**
+  The "Screenshot saved" note tried to attach its Open button to a pop-up that
+  Do not disturb had kept off the screen. The note is still kept in the
+  notification history, as before.
+
 
 ## 1.8.0 (29 November 2026)
 

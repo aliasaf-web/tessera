@@ -146,7 +146,9 @@ class Notifications:
     def notify_internal(self, summary, body="", icon_name="dialog-information-symbolic",
                         actions=None, on_action=None):
         nid = self.show("Tessera", 0, icon_name, summary, body, actions or [], {}, -1)
-        if on_action:
+        # Do not disturb keeps the toast off the screen, so there is no entry to
+        # attach the callback to.
+        if on_action and nid in self.active:
             self.active[nid]["callback"] = on_action
         return nid
 
