@@ -315,6 +315,7 @@ class Notifications(unittest.TestCase):
             from tessera_shell import notifications
         except (ImportError, ValueError) as error:
             self.skipTest(f"needs the shell's libraries: {error}")
+        self.notifications = notifications
         self.safe_markup = notifications.safe_markup
 
     def test_keeps_simple_formatting(self):
@@ -328,6 +329,32 @@ class Notifications(unittest.TestCase):
 
     def test_broken_markup(self):
         self.assertEqual(self.safe_markup("<b>open"), "open")
+
+    def test_do_not_disturb_with_a_click_action(self):
+        # Built without its window: only the bookkeeping is under test.
+        center = self.notifications.Notifications.__new__(self.notifications.Notifications)
+        center.next_id = 1
+        center.active = {}
+        center.history = []
+        center.dnd = True
+        center._history_listeners = []
+        nid = center.notify_internal("Screenshot saved", on_action=lambda key: None)
+        self.assertNotIn(nid, center.active)
+        self.assertEqual([entry["id"] for entry in center.history], [nid])
+
+    def test_icon_paths(self):
+        local_path = self.notifications.local_path
+        self.assertEqual(local_path("file:///usr/share/icons/a.png"), "/usr/share/icons/a.png")
+        self.assertEqual(local_path("/usr/share/icons/a.png"), "/usr/share/icons/a.png")
+        self.assertEqual(local_path("dialog-information"), "dialog-information")
+        self.assertEqual(local_path(""), "")
+        self.assertIsNone(local_path(None))
+
+    def test_icon_address_that_cannot_be_read(self):
+        local_path = self.notifications.local_path
+        self.assertIsNone(local_path("file://"))
+        self.assertIsNone(local_path("file:///%zz"))
+        self.assertIsNone(local_path("file:///a%00b"))
 
 
 @needs_gtk

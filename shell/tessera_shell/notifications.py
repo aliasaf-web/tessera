@@ -48,8 +48,6 @@ INTROSPECTION = """
 </node>
 """
 
-ALLOWED_TAGS = re.compile(r"</?(b|i|u)>")
-
 
 def safe_markup(body):
     """Keep the simple formatting the spec allows, escape everything else."""
@@ -61,6 +59,20 @@ def safe_markup(body):
         return escaped
     except GLib.Error:
         return html.escape(re.sub(r"<[^>]+>", "", body), quote=False)
+
+
+def local_path(value):
+    """An icon given as a file:// address, as a plain path; anything else as it came.
+
+    Any program can send any text here, so a bad address gives None (no icon)
+    rather than an error that would lose the whole notification.
+    """
+    if not value or not value.startswith("file://"):
+        return value
+    try:
+        return GLib.filename_from_uri(value)[0]
+    except GLib.Error:
+        return None
 
 
 def plain(body):
@@ -148,7 +160,9 @@ class Notifications:
     def notify_internal(self, summary, body="", icon_name="dialog-information-symbolic",
                         actions=None, on_action=None):
         nid = self.show("Tessera", 0, icon_name, summary, body, actions or [], {}, -1)
-        if on_action:
+        # Do not disturb keeps the toast off the screen, so there is no entry to
+        # attach the callback to.
+        if on_action and nid in self.active:
             self.active[nid]["callback"] = on_action
         return nid
 
@@ -190,10 +204,8 @@ class Notifications:
             pix = pixbuf_from_hint(data)
             if pix is not None:
                 image = Gtk.Image.new_from_paintable(Gdk.Texture.new_for_pixbuf(pix))
-        path = hints.get("image-path") or app_icon
+        path = local_path(hints.get("image-path") or app_icon)
         if image is None and path:
-            if path.startswith("file://"):
-                path = GLib.filename_from_uri(path)[0]
             if path.startswith("/"):
                 image = Gtk.Image.new_from_file(path)
             else:
