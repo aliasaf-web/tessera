@@ -61,6 +61,20 @@ def safe_markup(body):
         return html.escape(re.sub(r"<[^>]+>", "", body), quote=False)
 
 
+def local_path(value):
+    """An icon given as a file:// address, as a plain path; anything else as it came.
+
+    Any program can send any text here, so a bad address gives None (no icon)
+    rather than an error that would lose the whole notification.
+    """
+    if not value or not value.startswith("file://"):
+        return value
+    try:
+        return GLib.filename_from_uri(value)[0]
+    except GLib.Error:
+        return None
+
+
 def plain(body):
     return html.unescape(re.sub(r"<[^>]+>", "", body)).replace("\n", " ")
 
@@ -190,10 +204,8 @@ class Notifications:
             pix = pixbuf_from_hint(data)
             if pix is not None:
                 image = Gtk.Image.new_from_paintable(Gdk.Texture.new_for_pixbuf(pix))
-        path = hints.get("image-path") or app_icon
+        path = local_path(hints.get("image-path") or app_icon)
         if image is None and path:
-            if path.startswith("file://"):
-                path = GLib.filename_from_uri(path)[0]
             if path.startswith("/"):
                 image = Gtk.Image.new_from_file(path)
             else:

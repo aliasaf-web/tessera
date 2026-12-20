@@ -342,6 +342,20 @@ class Notifications(unittest.TestCase):
         self.assertNotIn(nid, center.active)
         self.assertEqual([entry["id"] for entry in center.history], [nid])
 
+    def test_icon_paths(self):
+        local_path = self.notifications.local_path
+        self.assertEqual(local_path("file:///usr/share/icons/a.png"), "/usr/share/icons/a.png")
+        self.assertEqual(local_path("/usr/share/icons/a.png"), "/usr/share/icons/a.png")
+        self.assertEqual(local_path("dialog-information"), "dialog-information")
+        self.assertEqual(local_path(""), "")
+        self.assertIsNone(local_path(None))
+
+    def test_icon_address_that_cannot_be_read(self):
+        local_path = self.notifications.local_path
+        self.assertIsNone(local_path("file://"))
+        self.assertIsNone(local_path("file:///%zz"))
+        self.assertIsNone(local_path("file:///a%00b"))
+
 
 @needs_gtk
 class Dates(unittest.TestCase):
