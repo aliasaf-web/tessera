@@ -299,6 +299,10 @@ class Notifications:
         self._history_listeners.append(callback)
         callback()
 
+    def disconnect_history(self, callback):
+        if callback in self._history_listeners:
+            self._history_listeners.remove(callback)
+
     def _history_changed(self):
         for cb in self._history_listeners:
             cb()

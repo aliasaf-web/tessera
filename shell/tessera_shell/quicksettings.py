@@ -301,6 +301,7 @@ class QuickSettings:
     def toggle_dnd(self):
         n = self.shell.notifications
         n.dnd = not n.dnd
+        n._history_changed()
         self.update_theme()
 
     def lock(self):
