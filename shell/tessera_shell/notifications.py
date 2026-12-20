@@ -48,8 +48,6 @@ INTROSPECTION = """
 </node>
 """
 
-ALLOWED_TAGS = re.compile(r"</?(b|i|u)>")
-
 
 def safe_markup(body):
     """Keep the simple formatting the spec allows, escape everything else."""
