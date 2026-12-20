@@ -48,7 +48,8 @@ class Bar:
         self.bat_label = label("", "percent")
         self.clock = label("", "clock")
         self.bt_icon = icon("bluetooth-active-symbolic")
-        status_box = hbox(12, self.net_icon, self.bt_icon, self.vol_icon,
+        self.notif_icon = icon("notifications-disabled-symbolic")
+        status_box = hbox(12, self.notif_icon, self.net_icon, self.bt_icon, self.vol_icon,
                           hbox(4, self.bat_icon, self.bat_label), self.clock)
         self.status = button(status_box, css="status", tooltip="Quick settings",
                              on_click=lambda: shell.toggle_quick_settings(self.monitor))
@@ -65,6 +66,7 @@ class Bar:
         ]
         for service, callback in self._listeners:
             service.connect(callback)
+        shell.notifications.connect_history(self.update_notifications)
         self.update_clock()
         self._clock_source = GLib.timeout_add_seconds(self._seconds_to_minute(), self._tick)
         self.update_workspaces(shell.state)
@@ -75,6 +77,7 @@ class Bar:
             self._clock_source = None
         for service, callback in self._listeners:
             service.disconnect(callback)
+        self.shell.notifications.disconnect_history(self.update_notifications)
         self.window.destroy()
 
     @staticmethod
@@ -133,6 +136,21 @@ class Bar:
     def update_bluetooth(self):
         bt = self.shell.bluetooth
         self.bt_icon.set_visible(bool(bt.available and bt.powered and bt.connected_names()))
+
+    def update_notifications(self):
+        n = self.shell.notifications
+        if n.dnd:
+            self.notif_icon.set_from_icon_name("notifications-disabled-symbolic")
+            self.notif_icon.set_tooltip_text("Do not disturb is on")
+            self.notif_icon.set_visible(True)
+        elif n.history:
+            count = len(n.history)
+            self.notif_icon.set_from_icon_name("preferences-system-notifications-symbolic")
+            self.notif_icon.set_tooltip_text(
+                f"{count} notification" if count == 1 else f"{count} notifications")
+            self.notif_icon.set_visible(True)
+        else:
+            self.notif_icon.set_visible(False)
 
     def set_open(self, is_open):
         if is_open:
