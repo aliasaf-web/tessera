@@ -195,7 +195,15 @@ unmask_greetd() {
 trap unmask_greetd EXIT HUP INT TERM
 GREETD_MASKED=yes
 sudo systemctl mask --runtime greetd.service >/dev/null 2>&1 || true
-if [ "$MODE" = "install" ] || installed tessera-desktop; then
+if [ "$MODE" = "install" ] && [ "${TESSERA_APPS:-full}" = "minimal" ]; then
+	# Minimal install: essential desktop features only, no user apps (not even foot).
+	# shellcheck disable=SC2086
+	sudo apt-get install -y --no-install-recommends $PACKAGES \
+		xwayland network-manager bluez rfkill upower pipewire-audio \
+		wireplumber pulseaudio-utils xdg-user-dirs papirus-icon-theme \
+		fonts-inter fonts-noto-color-emoji grim slurp wl-clipboard \
+		playerctl adw-gtk3 lxpolkit
+elif [ "$MODE" = "install" ] || installed tessera-desktop; then
 	# shellcheck disable=SC2086
 	sudo apt-get install -y -o APT::Install-Recommends=true $PACKAGES
 else
@@ -360,13 +368,15 @@ if [ "$MODE" = "install" ]; then
 		fi
 	done
 	xdg-user-dirs-update >/dev/null 2>&1 || true
-	mkdir -p "$HOME/.config/foot"
-	if [ ! -f "$HOME/.config/foot/foot.ini" ]; then
-		cp "$SRC/data/foot.ini" "$HOME/.config/foot/foot.ini"
-	fi
-	if command -v xdg-mime >/dev/null 2>&1 && [ -f /usr/share/applications/thunar.desktop ]; then
-		if [ -z "$(xdg-mime query default inode/directory 2>/dev/null)" ]; then
-			xdg-mime default thunar.desktop inode/directory || true
+	if [ "${TESSERA_APPS:-full}" != "minimal" ]; then
+		mkdir -p "$HOME/.config/foot"
+		if [ ! -f "$HOME/.config/foot/foot.ini" ]; then
+			cp "$SRC/data/foot.ini" "$HOME/.config/foot/foot.ini"
+		fi
+		if command -v xdg-mime >/dev/null 2>&1 && [ -f /usr/share/applications/thunar.desktop ]; then
+			if [ -z "$(xdg-mime query default inode/directory 2>/dev/null)" ]; then
+				xdg-mime default thunar.desktop inode/directory || true
+			fi
 		fi
 	fi
 
