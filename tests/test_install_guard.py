@@ -395,8 +395,9 @@ class PackageStep(unittest.TestCase):
         code, out = self.run_it(apps="minimal")
         self.assertEqual(code, 0, out)
         self.assertIn("apt-get -o Acquire::Retries=3 install -y --no-install-recommends", out)
-        for wanted in ("network-manager", "bluez", "pipewire-audio", "upower", "lxpolkit"):
-            self.assertIn(wanted, out)
+        for wanted in ("network-manager", "wpasupplicant", "wireless-regdb", "bluez",
+                       "pipewire-audio", "upower", "lxpolkit"):
+            self.assertIn(wanted, out.split())
         for app in ("foot", "thunar", "firefox-esr"):
             self.assertNotIn(app, out.split())
 
