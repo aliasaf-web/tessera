@@ -138,8 +138,13 @@ class Notifications:
                                                  ("Tessera", "Tessera", __version__, "1.2")))
         elif method == "CloseNotification":
             (nid,) = params.unpack()
-            self.close(nid, 3)
-            invocation.return_value(None)
+            if nid not in self.active:
+                invocation.return_dbus_error(
+                    "org.freedesktop.DBus.Error.InvalidArgs",
+                    f"Notification {nid} does not exist")
+            else:
+                self.close(nid, 3)
+                invocation.return_value(None)
         elif method == "Notify":
             app_name, replaces, app_icon, summary, body, actions, hints, timeout = params.unpack()
             nid = self.show(app_name, replaces, app_icon, summary, body, actions, hints, timeout)
@@ -298,7 +303,8 @@ class Notifications:
         if info and info.get("callback"):
             info["callback"](key)
         self._emit("ActionInvoked", GLib.Variant("(us)", (nid, key)))
-        self.close(nid, 2)
+        if not (info and info.get("resident")):
+            self.close(nid, 2)
 
     def connect_history(self, callback):
         self._history_listeners.append(callback)
