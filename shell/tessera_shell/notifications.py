@@ -253,8 +253,13 @@ class Notifications:
                       self.invoke(i, "default") if d else self.close(i, 2))
         card.add_controller(click)
 
+        resident = hints.get("resident", False) if isinstance(hints, dict) else False
+        if isinstance(resident, GLib.Variant):
+            resident = resident.unpack()
         self.column.prepend(card)
-        self.active[nid] = {"widget": card, "timer": None, "callback": None}
+        self.active[nid] = {
+            "widget": card, "timer": None, "callback": None, "resident": bool(resident),
+        }
         if timeout != 0 and urgency < 2:
             ms = self.DEFAULT_TIMEOUT if timeout < 0 else max(timeout, 1500)
             self.active[nid]["timer"] = GLib.timeout_add(ms, self._expire, nid)
