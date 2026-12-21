@@ -10,6 +10,11 @@ git history (`git log --oneline`).
 
 ## Unreleased
 
+### Changed
+
+- **A download that fails during an install or an update is tried again**, up to
+  three times, so a short break in the connection no longer stops it half way.
+
 ### Fixed
 
 - **Taking a screenshot with Do not disturb on no longer ends in an error.**

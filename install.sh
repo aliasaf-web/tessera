@@ -195,6 +195,9 @@ unmask_greetd() {
 trap unmask_greetd EXIT HUP INT TERM
 GREETD_MASKED=yes
 sudo systemctl mask --runtime greetd.service >/dev/null 2>&1 || true
+# A download that fails is tried again, up to three more times, so a short
+# break in the connection does not stop the install half way.
+APT_OPTS="-o Acquire::Retries=3"
 if [ "$MODE" = "install" ] && [ "${TESSERA_APPS:-full}" = "minimal" ]; then
 	# Minimal install: essential desktop features only, no user apps (not even foot).
 	# shellcheck disable=SC2086
