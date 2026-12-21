@@ -202,7 +202,7 @@ if [ "$MODE" = "install" ] && [ "${TESSERA_APPS:-full}" = "minimal" ]; then
 		xwayland network-manager bluez rfkill upower pipewire-audio \
 		wireplumber pulseaudio-utils xdg-user-dirs papirus-icon-theme \
 		fonts-inter fonts-noto-color-emoji grim slurp wl-clipboard \
-		playerctl adw-gtk3 lxpolkit
+		playerctl lxpolkit
 elif [ "$MODE" = "install" ] || installed tessera-desktop; then
 	# shellcheck disable=SC2086
 	sudo apt-get install -y -o APT::Install-Recommends=true $PACKAGES
