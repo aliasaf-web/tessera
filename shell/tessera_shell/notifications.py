@@ -51,14 +51,16 @@ INTROSPECTION = """
 
 def safe_markup(body):
     """Keep the simple formatting the spec allows, escape everything else."""
-    stripped = re.sub(r"<a [^>]*>|</a>|<img[^>]*>", "", body)
+    # The body is markup, so an app writes & as &amp;. That is decoded first, so
+    # the text is escaped once for the label and not twice.
+    stripped = html.unescape(re.sub(r"<a [^>]*>|</a>|<img[^>]*>", "", body))
     escaped = html.escape(stripped, quote=False)
     escaped = re.sub(r"&lt;(/?)(b|i|u)&gt;", r"<\1\2>", escaped)
     try:
         Pango.parse_markup(escaped, -1, "\0")
         return escaped
     except GLib.Error:
-        return html.escape(re.sub(r"<[^>]+>", "", body), quote=False)
+        return html.escape(html.unescape(re.sub(r"<[^>]+>", "", body)), quote=False)
 
 
 def local_path(value):

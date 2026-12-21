@@ -330,6 +330,16 @@ class Notifications(unittest.TestCase):
     def test_broken_markup(self):
         self.assertEqual(self.safe_markup("<b>open"), "open")
 
+    def test_entities_are_decoded_once(self):
+        """An app writes & as &amp; in the body; the pop-up must show &, the
+        same as the history list does, and not the word &amp;."""
+        self.assertEqual(self.safe_markup("Tom &amp; Jerry"), "Tom &amp; Jerry")
+        self.assertEqual(self.safe_markup("5 &lt; 6"), "5 &lt; 6")
+        self.assertEqual(self.safe_markup("<b>Hi</b> &amp; bye"), "<b>Hi</b> &amp; bye")
+
+    def test_entities_in_broken_markup(self):
+        self.assertEqual(self.safe_markup("Tom &amp; <b>open"), "Tom &amp; open")
+
     def test_do_not_disturb_with_a_click_action(self):
         # Built without its window: only the bookkeeping is under test.
         center = self.notifications.Notifications.__new__(self.notifications.Notifications)
