@@ -5,7 +5,7 @@
   "name": "tessera-1.8.0",
   "documentNamespace": "https://github.com/aliasaf-web/tessera/sbom/1.8.0",
   "creationInfo": {
-    "created": "2026-11-29T15:13:21Z",
+    "created": "2026-11-29T15:29:15Z",
     "creators": [
       "Tool: tools/make-sbom.py"
     ]
@@ -327,12 +327,6 @@
       "relationship": "linked",
       "version": "",
       "source": "compositor/meson.build"
-    },
-    {
-      "name": "adw-gtk3",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
     },
     {
       "name": "bluez",
