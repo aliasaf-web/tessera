@@ -12,7 +12,7 @@ Depends: greetd, dbus-user-session, polkitd, git, python3, python3-gi,
 Recommends: xwayland, network-manager, bluez, rfkill, upower, pipewire-audio,
  wireplumber, pulseaudio-utils, xdg-user-dirs, papirus-icon-theme, fonts-inter,
  fonts-noto-color-emoji, grim, slurp, wl-clipboard, playerctl, foot, thunar,
- firefox-esr, adw-gtk3, gnome-text-editor, loupe, celluloid, pavucontrol,
+ firefox-esr, gnome-text-editor, loupe, celluloid, pavucontrol,
  file-roller, tumbler, gvfs-backends, lxpolkit, thunar-archive-plugin
 Description: the Tessera desktop and the programs it uses
  Depends lists what Tessera cannot work without. Recommends lists the apps
