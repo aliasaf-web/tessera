@@ -358,5 +358,60 @@ class BuildFolder(unittest.TestCase):
         self.assertTrue(lines[1].startswith("ninja -C "), calls)
 
 
+class PackageStep(unittest.TestCase):
+    """The step that installs the two Tessera packages, run with `sudo` and `apt-get`
+    replaced by something that only says what it was asked to do.
+
+    install.sh runs under `set -eu`, so a variable that is used and never set
+    ends the whole install at this step, before anything is installed.
+    """
+
+    END = '\nunmask_greetd\nrm -rf "$PKGDIR"'
+
+    def package_step(self):
+        text = INSTALL_SH.read_text(encoding="utf-8")
+        start = text.index("sudo systemctl mask --runtime greetd.service")
+        return text[start:text.index(self.END, start)]
+
+    def run_it(self, mode="install", apps="full", already_installed=False):
+        script = (
+            "set -eu\n"
+            f'MODE="{mode}"\n'
+            'PACKAGES="/tmp/a.deb /tmp/b.deb"\n'
+            'sudo() { printf "%s\\n" "$*"; }\n'
+            f"installed() {{ return {0 if already_installed else 1}; }}\n"
+            + self.package_step())
+        env = {"PATH": "/usr/bin:/bin", "TESSERA_APPS": apps}
+        done = subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True, env=env)
+        return done.returncode, done.stdout + done.stderr
+
+    def test_a_first_install_gets_the_recommended_apps(self):
+        code, out = self.run_it()
+        self.assertEqual(code, 0, out)
+        self.assertIn("apt-get -o Acquire::Retries=3 install -y -o APT::Install-Recommends=true",
+                      out)
+
+    def test_a_minimal_install_names_what_it_installs_and_leaves_the_apps_out(self):
+        code, out = self.run_it(apps="minimal")
+        self.assertEqual(code, 0, out)
+        self.assertIn("apt-get -o Acquire::Retries=3 install -y --no-install-recommends", out)
+        for wanted in ("network-manager", "wpasupplicant", "wireless-regdb", "bluez",
+                       "pipewire-audio", "upower", "lxpolkit"):
+            self.assertIn(wanted, out.split())
+        for app in ("foot", "thunar", "firefox-esr"):
+            self.assertNotIn(app, out.split())
+
+    def test_an_update_keeps_the_recommended_apps_it_has(self):
+        code, out = self.run_it(mode="update", already_installed=True)
+        self.assertEqual(code, 0, out)
+        self.assertIn("-o APT::Install-Recommends=true", out)
+
+    def test_the_first_update_after_the_old_versions_does_not_bring_apps_back(self):
+        code, out = self.run_it(mode="update")
+        self.assertEqual(code, 0, out)
+        self.assertIn("--no-install-recommends", out)
+        self.assertNotIn("Install-Recommends=true", out)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -195,11 +195,17 @@ unmask_greetd() {
 trap unmask_greetd EXIT HUP INT TERM
 GREETD_MASKED=yes
 sudo systemctl mask --runtime greetd.service >/dev/null 2>&1 || true
+# A download that fails is tried again, up to three more times, so a short
+# break in the connection does not stop the install half way.
+APT_OPTS="-o Acquire::Retries=3"
 if [ "$MODE" = "install" ] && [ "${TESSERA_APPS:-full}" = "minimal" ]; then
 	# Minimal install: essential desktop features only, no user apps (not even foot).
+	# NetworkManager only recommends the program that joins Wi-Fi networks
+	# (wpasupplicant) and the table of allowed Wi-Fi channels (wireless-regdb),
+	# and --no-install-recommends leaves recommended packages out.
 	# shellcheck disable=SC2086
 	sudo apt-get $APT_OPTS install -y --no-install-recommends $PACKAGES \
-		xwayland network-manager bluez rfkill upower pipewire-audio \
+		xwayland network-manager wpasupplicant wireless-regdb bluez rfkill upower pipewire-audio \
 		wireplumber pulseaudio-utils xdg-user-dirs papirus-icon-theme \
 		fonts-inter fonts-noto-color-emoji grim slurp wl-clipboard \
 		playerctl lxpolkit
