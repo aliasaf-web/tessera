@@ -198,19 +198,19 @@ sudo systemctl mask --runtime greetd.service >/dev/null 2>&1 || true
 if [ "$MODE" = "install" ] && [ "${TESSERA_APPS:-full}" = "minimal" ]; then
 	# Minimal install: essential desktop features only, no user apps (not even foot).
 	# shellcheck disable=SC2086
-	sudo apt-get install -y --no-install-recommends $PACKAGES \
+	sudo apt-get $APT_OPTS install -y --no-install-recommends $PACKAGES \
 		xwayland network-manager bluez rfkill upower pipewire-audio \
 		wireplumber pulseaudio-utils xdg-user-dirs papirus-icon-theme \
 		fonts-inter fonts-noto-color-emoji grim slurp wl-clipboard \
 		playerctl lxpolkit
 elif [ "$MODE" = "install" ] || installed tessera-desktop; then
 	# shellcheck disable=SC2086
-	sudo apt-get install -y -o APT::Install-Recommends=true $PACKAGES
+	sudo apt-get $APT_OPTS install -y -o APT::Install-Recommends=true $PACKAGES
 else
 	# The first update after Tessera 1.0 or 1.1, which installed apps one by
 	# one: apps removed since then must stay removed.
 	# shellcheck disable=SC2086
-	sudo apt-get install -y --no-install-recommends $PACKAGES
+	sudo apt-get $APT_OPTS install -y --no-install-recommends $PACKAGES
 fi
 unmask_greetd
 rm -rf "$PKGDIR"
