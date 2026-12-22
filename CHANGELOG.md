@@ -10,6 +10,13 @@ git history (`git log --oneline`).
 
 ## Unreleased
 
+### Added
+
+- **A bell on the bar shows when you have notifications you have not looked
+  at.** Hover over it to see how many. It goes away when you open quick
+  settings, where the notes are listed. When Do not disturb is on, a crossed
+  bell takes its place, so you can tell why nothing is popping up.
+
 ### Changed
 
 - **A download that fails during an install or an update is tried again**, up to

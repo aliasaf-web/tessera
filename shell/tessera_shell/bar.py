@@ -139,15 +139,16 @@ class Bar:
 
     def update_notifications(self):
         n = self.shell.notifications
+        count = n.unseen_count
+        new = f"{count} new notification" if count == 1 else f"{count} new notifications"
         if n.dnd:
             self.notif_icon.set_from_icon_name("notifications-disabled-symbolic")
-            self.notif_icon.set_tooltip_text("Do not disturb is on")
-            self.notif_icon.set_visible(True)
-        elif n.history:
-            count = len(n.history)
-            self.notif_icon.set_from_icon_name("preferences-system-notifications-symbolic")
             self.notif_icon.set_tooltip_text(
-                f"{count} notification" if count == 1 else f"{count} notifications")
+                f"Do not disturb is on, {new}" if count else "Do not disturb is on")
+            self.notif_icon.set_visible(True)
+        elif count:
+            self.notif_icon.set_from_icon_name("preferences-system-notifications-symbolic")
+            self.notif_icon.set_tooltip_text(new)
             self.notif_icon.set_visible(True)
         else:
             self.notif_icon.set_visible(False)

@@ -300,8 +300,7 @@ class QuickSettings:
 
     def toggle_dnd(self):
         n = self.shell.notifications
-        n.dnd = not n.dnd
-        n._history_changed()
+        n.set_dnd(not n.dnd)
         self.update_theme()
 
     def lock(self):
@@ -596,6 +595,7 @@ class QuickSettings:
         self.shell.network.refresh()
         self.window.present()
         self.shell.set_status_open(True)
+        self.shell.notifications.mark_seen()
 
     def hide(self):
         if self.shell.bluetooth.discovering:
@@ -604,6 +604,8 @@ class QuickSettings:
         self.password_for = None
         self.window.set_visible(False)
         self.shell.set_status_open(False)
+        # Anything that arrived while the list was open was on it.
+        self.shell.notifications.mark_seen()
 
     def back_or_hide(self):
         if self.stack.get_visible_child_name() != "main":
