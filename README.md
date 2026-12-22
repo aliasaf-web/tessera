@@ -88,6 +88,23 @@ If you log out (or if the desktop ever stops), a simple text login appears
 instead: type your user name, press Enter, then your password. Restarting the
 laptop brings back the lock screen.
 
+**Want the desktop without any apps?** In step 2, type this instead of
+`sh install.sh`:
+
+```
+cd ~/tessera
+TESSERA_APPS=minimal sh install.sh
+```
+
+You still get everything the computer needs to work as a laptop or PC: Wi-Fi,
+Bluetooth, sound, battery, brightness, screenshots and copy and paste. You do not
+get a terminal, a file manager, a web browser or any other app, and the terminal
+key (**Super + Enter**) does nothing until you install one. To add your own, press
+**Ctrl + Alt + F2** for a text screen, log in, and type `sudo apt install`
+followed by the names of the apps you want, for example
+`sudo apt install foot firefox-esr`. **Ctrl + Alt + F7** goes back to the desktop.
+**Settings › About › Update** works without a terminal.
+
 ---
 
 ## Everyday use

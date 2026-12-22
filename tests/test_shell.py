@@ -340,17 +340,76 @@ class Notifications(unittest.TestCase):
     def test_entities_in_broken_markup(self):
         self.assertEqual(self.safe_markup("Tom &amp; <b>open"), "Tom &amp; open")
 
-    def test_do_not_disturb_with_a_click_action(self):
-        # Built without its window: only the bookkeeping is under test.
+    def centre(self, dnd=True):
+        """The notification centre built without its window: only the
+        bookkeeping is under test. With Do not disturb on, no pop-up is made
+        either, so nothing needs a screen. Returns it and a log of how often
+        the history listeners were called."""
         center = self.notifications.Notifications.__new__(self.notifications.Notifications)
         center.next_id = 1
         center.active = {}
         center.history = []
-        center.dnd = True
+        center.dnd = dnd
         center._history_listeners = []
+        calls = []
+        center._history_listeners.append(lambda: calls.append(center.unseen_count))
+        return center, calls
+
+    def post(self, center, summary="Hello"):
+        return center.show("app", 0, "", summary, "", [], {}, -1)
+
+    def test_do_not_disturb_with_a_click_action(self):
+        center, _ = self.centre()
         nid = center.notify_internal("Screenshot saved", on_action=lambda key: None)
         self.assertNotIn(nid, center.active)
         self.assertEqual([entry["id"] for entry in center.history], [nid])
+
+    def test_new_notes_count_until_they_are_seen(self):
+        center, _ = self.centre()
+        self.assertEqual(center.unseen_count, 0)
+        self.post(center, "one")
+        self.post(center, "two")
+        self.assertEqual(center.unseen_count, 2)
+        center.mark_seen()
+        self.assertEqual(center.unseen_count, 0)
+        self.assertEqual(len(center.history), 2)
+        self.post(center, "three")
+        self.assertEqual(center.unseen_count, 1)
+
+    def test_a_note_that_replaces_another_is_new_again(self):
+        center, _ = self.centre()
+        nid = self.post(center)
+        center.mark_seen()
+        center.show("app", nid, "", "Hello again", "", [], {}, -1)
+        self.assertEqual(len(center.history), 1)
+        self.assertEqual(center.unseen_count, 1)
+
+    def test_clearing_the_history_clears_the_count(self):
+        center, _ = self.centre()
+        self.post(center)
+        center.clear_history()
+        self.assertEqual(center.unseen_count, 0)
+
+    def test_marking_seen_says_so_only_when_something_changed(self):
+        """The bar redraws every time it hears, so a quiet panel open must not
+        make it redraw for nothing."""
+        center, calls = self.centre()
+        center.mark_seen()
+        self.assertEqual(calls, [])
+        self.post(center)
+        calls.clear()
+        center.mark_seen()
+        self.assertEqual(calls, [0])
+        center.mark_seen()
+        self.assertEqual(calls, [0])
+
+    def test_do_not_disturb_is_announced_when_it_changes(self):
+        center, calls = self.centre(dnd=False)
+        center.set_dnd(True)
+        self.assertTrue(center.dnd)
+        center.set_dnd(False)
+        self.assertFalse(center.dnd)
+        self.assertEqual(len(calls), 2)
 
     def test_icon_paths(self):
         local_path = self.notifications.local_path

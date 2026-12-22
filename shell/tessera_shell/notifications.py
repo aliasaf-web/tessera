@@ -187,6 +187,7 @@ class Notifications:
         entry = {
             "id": nid, "app": app_name, "summary": summary or app_name,
             "body": body, "body_plain": plain(body), "time": time.strftime("%H:%M"),
+            "seen": False,
         }
         if not hints.get("transient", False):
             self.history = [h for h in self.history if h["id"] != nid]
@@ -322,6 +323,23 @@ class Notifications:
 
     def clear_history(self):
         self.history = []
+        self._history_changed()
+
+    @property
+    def unseen_count(self):
+        """How many notes in the history have not been looked at yet."""
+        return sum(1 for entry in self.history if not entry["seen"])
+
+    def mark_seen(self):
+        """The history list was on the screen: nothing in it is new any more."""
+        if not self.unseen_count:
+            return
+        for entry in self.history:
+            entry["seen"] = True
+        self._history_changed()
+
+    def set_dnd(self, on):
+        self.dnd = on
         self._history_changed()
 
     def hide_all(self):

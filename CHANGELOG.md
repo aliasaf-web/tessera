@@ -10,6 +10,21 @@ git history (`git log --oneline`).
 
 ## Unreleased
 
+### Added
+
+- **A bell on the bar shows when you have notifications you have not looked
+  at.** Hover over it to see how many. It goes away when you open quick
+  settings, where the notes are listed. When Do not disturb is on, a crossed
+  bell takes its place, so you can tell why nothing is popping up.
+- **An install without any apps.** `TESSERA_APPS=minimal sh install.sh` installs
+  the desktop and what a laptop needs (Wi-Fi, Bluetooth, sound, battery,
+  screenshots, copy and paste) but no terminal, file manager, browser or other
+  app. The README says how to add your own.
+- **The installer warns about network files that can get in the way of Wi-Fi.**
+  If `/etc/network/interfaces.d/` holds a file that defines a network
+  interface, it says which one, because such a file may stop NetworkManager
+  from managing that interface.
+
 ### Changed
 
 - **A download that fails during an install or an update is tried again**, up to
