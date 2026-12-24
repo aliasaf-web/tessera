@@ -75,6 +75,39 @@ static struct ts_output *main_output(struct ts_server *server) {
 	return first;
 }
 
+/* Windows left with no screen, because the last one went away, come to this
+ * one on the workspace they were on. The screen shows the workspace of the
+ * window used last. */
+static void adopt_views(struct ts_output *output) {
+	struct ts_server *server = output->server;
+	struct ts_view *view;
+	bool shown = false;
+	wl_list_for_each(view, &server->focus_stack, focus_link) {
+		if (view->output == NULL) {
+			if (!shown) {
+				output->workspace = view->workspace;
+				shown = true;
+			}
+			view->output = output;
+		}
+	}
+}
+
+/* Moves one screen's windows to another, onto the workspace it is showing.
+ * With no other screen they wait, keeping their workspace; see adopt_views(). */
+static void move_views(struct ts_server *server, struct ts_output *from,
+		struct ts_output *to) {
+	struct ts_view *view;
+	wl_list_for_each(view, &server->views, link) {
+		if (view->output == from) {
+			view->output = to;
+			if (to) {
+				view->workspace = to->workspace;
+			}
+		}
+	}
+}
+
 /* A screen in use has its own workspaces, panels and background. */
 static void output_join_layout(struct ts_output *output) {
 	if (output->in_layout) {
@@ -98,6 +131,7 @@ static void output_join_layout(struct ts_output *output) {
 	}
 	wlr_scene_output_layout_add_output(server->scene_layout, l_output, output->scene_output);
 	wlr_scene_node_set_enabled(&output->background->node, true);
+	adopt_views(output);
 }
 
 /* Lets go of everything shown on a screen that goes out of use. */
@@ -129,16 +163,7 @@ static void output_leave_layout(struct ts_output *output) {
 	wl_list_remove(&output->link);
 	wl_list_insert(server->spare_outputs.prev, &output->link);
 	output->in_layout = false;
-	struct ts_output *fallback = main_output(server);
-	struct ts_view *view;
-	wl_list_for_each(view, &server->views, link) {
-		if (view->output == output) {
-			view->output = fallback;
-			if (fallback) {
-				view->workspace = fallback->workspace;
-			}
-		}
-	}
+	move_views(server, output, main_output(server));
 }
 
 static void output_destroy(struct wl_listener *listener, void *data) {
@@ -153,13 +178,7 @@ static void output_destroy(struct wl_listener *listener, void *data) {
 		wlr_scene_node_destroy(&output->background->node);
 	}
 	/* Move windows to a remaining screen. */
-	struct ts_output *fallback = main_output(server);
-	struct ts_view *view;
-	wl_list_for_each(view, &server->views, link) {
-		if (view->output == output) {
-			view->output = fallback;
-		}
-	}
+	move_views(server, output, main_output(server));
 	free(output);
 	/* A screen that mirrored this one, or was switched off, may now be needed. */
 	outputs_apply_config(server);

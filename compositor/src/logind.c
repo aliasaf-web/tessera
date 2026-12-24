@@ -151,18 +151,30 @@ void logind_init(struct ts_server *server) {
 	bus_readable(0, 0, server);
 }
 
+static int power_reply(sd_bus_message *reply, void *data, sd_bus_error *ret_error) {
+	const sd_bus_error *error = sd_bus_message_get_error(reply);
+	if (error) {
+		wlr_log(WLR_ERROR, "Can't %s: %s", (const char *)data, error->message);
+	}
+	return 0;
+}
+
 /* Sleep, restart or shut down: method is "Suspend", "Reboot" or "PowerOff".
- * Allowed for the person at the computer without a password. */
+ * Allowed for the person at the computer without a password.
+ * `method` must be a string literal: it is kept until logind answers.
+ *
+ * The call must not wait for the answer. logind sends PrepareForSleep before
+ * it replies, and a signal read while waiting is only queued: nothing would
+ * handle it until the bus next became readable, after the computer woke. */
 void logind_power_action(struct ts_server *server, const char *method) {
 	if (server->bus == NULL) {
 		wlr_log(WLR_ERROR, "Can't %s: logind is not available", method);
 		return;
 	}
-	sd_bus_error error = SD_BUS_ERROR_NULL;
-	int r = sd_bus_call_method(server->bus, "org.freedesktop.login1", "/org/freedesktop/login1",
-		"org.freedesktop.login1.Manager", method, &error, NULL, "b", false);
+	int r = sd_bus_call_method_async(server->bus, NULL, "org.freedesktop.login1",
+		"/org/freedesktop/login1", "org.freedesktop.login1.Manager", method,
+		power_reply, (void *)method, "b", false);
 	if (r < 0) {
-		wlr_log(WLR_ERROR, "Can't %s: %s", method, error.message ? error.message : strerror(-r));
+		wlr_log(WLR_ERROR, "Can't %s: %s", method, strerror(-r));
 	}
-	sd_bus_error_free(&error);
 }
