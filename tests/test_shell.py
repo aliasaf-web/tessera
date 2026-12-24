@@ -201,6 +201,35 @@ class ConfigFile(unittest.TestCase):
 
 
 @needs_gtk
+class EnhancedOpenWifi(unittest.TestCase):
+    """"Enhanced Open" (OWE) Wi-Fi is encrypted but has no password."""
+
+    # NM80211ApFlags / NM80211ApSecurityFlags, from NetworkManager's D-Bus API.
+    PRIVACY, PSK, SAE, OWE, OWE_TM = 0x1, 0x100, 0x400, 0x800, 0x1000
+
+    def settings_for(self, flags, rsn, password=""):
+        from tessera_shell import services
+
+        values = {"Flags": flags, "WpaFlags": 0, "RsnFlags": rsn}
+        ap = mock.Mock()
+        ap.get_cached_property = lambda name: GLib.Variant("u", values[name])
+        found = services.Network._security_for(ap, password)
+        return (services.needs_password(flags, 0, rsn),
+                {key: value.unpack() for group in found.values() for key, value in group.items()})
+
+    def test_no_password_is_asked_for(self):
+        for flags, rsn in ((self.PRIVACY, self.OWE), (0, self.OWE_TM)):
+            self.assertEqual(self.settings_for(flags, rsn), (False, {"key-mgmt": "owe"}))
+
+    def test_password_networks_are_unchanged(self):
+        self.assertEqual(self.settings_for(self.PRIVACY, self.PSK, "secret12"),
+                         (True, {"key-mgmt": "wpa-psk", "psk": "secret12"}))
+        self.assertEqual(self.settings_for(self.PRIVACY, self.SAE, "secret12"),
+                         (True, {"key-mgmt": "sae", "psk": "secret12"}))
+        self.assertEqual(self.settings_for(0, 0), (False, {}))
+
+
+@needs_gtk
 class SocketPath(unittest.TestCase):
     """Where the shell looks for the window manager's control socket, which
     has to be where the window manager puts it (compositor/src/ipc.c)."""
