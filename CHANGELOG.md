@@ -32,6 +32,10 @@ git history (`git log --oneline`).
 
 ### Fixed
 
+- **A window that is hidden and shown again is no longer still full screen or
+  maximized.**
+- **A dialog opened by a window on another screen is drawn where it belongs.**
+
 - **Sleep from the lock screen locks before the computer sleeps.** The desktop
   only heard about the sleep after waking up, and the sleeps after that one
   were not held back for the lock screen either.
