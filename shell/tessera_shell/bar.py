@@ -125,6 +125,7 @@ class Bar:
         audio = self.shell.audio
         self.vol_icon.set_from_icon_name(audio.icon())
         self.vol_icon.set_visible(audio.available)
+        self.vol_icon.set_tooltip_text(audio.describe())
 
     def update_battery(self):
         bat = self.shell.battery
@@ -132,10 +133,15 @@ class Bar:
         if bat.present:
             self.bat_icon.set_from_icon_name(bat.icon_name)
             self.bat_label.set_label(f"{bat.percent}%")
+            text = bat.describe()
+            self.bat_icon.get_parent().set_tooltip_text(
+                text if text.startswith("Battery") else f"Battery {text}")
 
     def update_bluetooth(self):
         bt = self.shell.bluetooth
-        self.bt_icon.set_visible(bool(bt.available and bt.powered and bt.connected_names()))
+        names = bt.connected_names()
+        self.bt_icon.set_visible(bool(bt.available and bt.powered and names))
+        self.bt_icon.set_tooltip_text("Bluetooth: " + ", ".join(names))
 
     def update_notifications(self):
         n = self.shell.notifications

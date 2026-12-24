@@ -189,8 +189,21 @@ class Audio(Service):
         run_async(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],
                   lambda _ok, _out: self._refresh_soon())
 
-    def toggle_mic(self):
-        run_async(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"])
+    def toggle_mic(self, done=None):
+        """Mutes or unmutes the microphone, then calls done(muted) with what
+        the sound server says it is now. Nothing is called if there is none."""
+        def read(ok, out):
+            if ok and done:
+                done("[MUTED]" in out)
+
+        def toggled(ok, _out):
+            if ok:
+                run_async(["wpctl", "get-volume", "@DEFAULT_AUDIO_SOURCE@"], read)
+
+        run_async(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"], toggled)
+
+    def describe(self):
+        return "Sound is muted" if self.muted else f"Volume {round(self.volume * 100)}%"
 
     def icon(self):
         if self.muted or self.volume <= 0.001:

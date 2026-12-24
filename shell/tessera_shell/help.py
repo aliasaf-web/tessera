@@ -34,7 +34,8 @@ class Help:
         card.set_hexpand(True)
         card.set_vexpand(True)
 
-        card.append(label("Welcome to Tessera", "title"))
+        self.title = label("", "title")
+        card.append(self.title)
         tips = label(TIPS, "dim", wrap=True)
         tips.set_max_width_chars(100)
         card.append(tips)
@@ -86,6 +87,7 @@ class Help:
 
     def show(self, monitor=None):
         set_monitor(self.window, monitor)
+        self.title.set_label("Welcome to Tessera" if self.first_run() else "Keyboard shortcuts")
         self.window.present()
         self.ok.grab_focus()
 

@@ -46,6 +46,7 @@ class SliderRow:
         self.icon = icon(icon_name, 18)
         if on_icon:
             head = button(self.icon, css="icon", tooltip=tooltip, on_click=on_icon)
+            self.head = head
         else:
             head = self.icon
             head.set_margin_start(11)
@@ -249,11 +250,11 @@ class QuickSettings:
         page.append(button(hbox(10, icon("weather-clear-night-symbolic"), label("Sleep")),
                            css="flat", on_click=self.sleep))
         for icon_name, text, confirm, action in (
-                ("system-log-out-symbolic", "Log out", "Click again to log out",
+                ("system-log-out-symbolic", "Log out", "Really log out?",
                  lambda: ipc.send("logout")),
-                ("system-reboot-symbolic", "Restart", "Click again to restart",
+                ("system-reboot-symbolic", "Restart", "Really restart?",
                  services.reboot),
-                ("system-shutdown-symbolic", "Shut down", "Click again to shut down",
+                ("system-shutdown-symbolic", "Shut down", "Really shut down?",
                  services.power_off)):
             page.append(ConfirmButton(icon_name, text, confirm, action).widget)
         return page
@@ -551,6 +552,7 @@ class QuickSettings:
         audio = self.shell.audio
         self.volume.widget.set_visible(audio.available)
         self.volume.set(0 if audio.muted else audio.volume, audio.icon())
+        self.volume.head.set_tooltip_text("Unmute" if audio.muted else "Mute")
 
     def update_brightness(self):
         b = self.shell.brightness
