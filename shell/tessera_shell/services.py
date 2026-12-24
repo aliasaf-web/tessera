@@ -360,12 +360,27 @@ ACTIVE_ACTIVATED, ACTIVE_DEACTIVATED = 2, 4
 REASON_NO_SECRETS, REASON_LOGIN_FAILED = 9, 10
 AP_FLAGS_PRIVACY = 0x1
 KEY_MGMT_PSK, KEY_MGMT_802_1X, KEY_MGMT_SAE = 0x100, 0x200, 0x400
+# "Enhanced Open": encrypted, without a password. TM marks the open twin of
+# such a network, kept for older devices.
+KEY_MGMT_OWE, KEY_MGMT_OWE_TM = 0x800, 0x1000
 CONNECT_TIMEOUT = 90  # seconds
 
 
 def _prop(proxy, name, default=None):
     value = proxy.get_cached_property(name) if proxy is not None else None
     return value.unpack() if value is not None else default
+
+
+def _is_owe(wpa, rsn):
+    keys = wpa | rsn
+    return bool(keys & (KEY_MGMT_OWE | KEY_MGMT_OWE_TM) and
+                not keys & (KEY_MGMT_PSK | KEY_MGMT_SAE | KEY_MGMT_802_1X))
+
+
+def needs_password(flags, wpa, rsn):
+    """Whether joining an access point with these NetworkManager flags takes
+    a password."""
+    return bool(flags & AP_FLAGS_PRIVACY or wpa or rsn) and not _is_owe(wpa, rsn)
 
 
 def _ssid_text(raw):
@@ -574,7 +589,7 @@ class Network(Service):
             entry = best.get(ssid)
             if entry is None or strength > entry["signal"]:
                 best[ssid] = {"ssid": ssid, "signal": strength, "path": path,
-                              "secure": bool(flags & AP_FLAGS_PRIVACY or wpa or rsn),
+                              "secure": needs_password(flags, wpa, rsn),
                               "active": is_active or (entry is not None and entry["active"]),
                               "known": ssid in known}
             elif is_active:
@@ -700,7 +715,9 @@ class Network(Service):
         D-Bus, never on a command line. None means the network needs a user
         name too (802.1X), which isn't supported here."""
         flags, wpa, rsn = _prop(ap, "Flags", 0), _prop(ap, "WpaFlags", 0), _prop(ap, "RsnFlags", 0)
-        if not (flags & AP_FLAGS_PRIVACY or wpa or rsn):
+        if _is_owe(wpa, rsn):
+            return {"802-11-wireless-security": {"key-mgmt": GLib.Variant("s", "owe")}}
+        if not needs_password(flags, wpa, rsn):
             return {}
         if (wpa | rsn) & KEY_MGMT_802_1X and not (wpa | rsn) & (KEY_MGMT_PSK | KEY_MGMT_SAE):
             return None

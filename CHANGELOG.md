@@ -32,6 +32,10 @@ git history (`git log --oneline`).
 
 ### Fixed
 
+- **"Enhanced Open" Wi-Fi can be joined.** These networks, common in newer
+  public hotspots, have no password, but the desktop asked for one and then
+  failed to connect.
+
 - **A window that is hidden and shown again is no longer still full screen or
   maximized.**
 - **A dialog opened by a window on another screen is drawn where it belongs.**
