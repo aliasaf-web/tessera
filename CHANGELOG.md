@@ -32,6 +32,14 @@ git history (`git log --oneline`).
 
 ### Fixed
 
+- **Sleep from the lock screen locks before the computer sleeps.** The desktop
+  only heard about the sleep after waking up, and the sleeps after that one
+  were not held back for the lock screen either.
+- **Windows are no longer lost when the only screen changes**, for example
+  when a laptop using just an external screen is unplugged from it.
+- **Windows from an unplugged screen appear on the one that is left**, instead
+  of staying hidden on a workspace number that was not being shown.
+
 - **Taking a screenshot with Do not disturb on no longer ends in an error.**
   The "Screenshot saved" note tried to attach its Open button to a pop-up that
   Do not disturb had kept off the screen. The note is still kept in the
