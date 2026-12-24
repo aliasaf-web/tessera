@@ -8,7 +8,9 @@
  * things:
  *
  *   --globals   list the interfaces this desktop advertises, and exit
- *   --window    map one window, say what size it is asked for, stay up
+ *   --window    map one window, say what size it is asked for, stay up; on
+ *               SIGUSR1 it is taken off the screen and put back, the way a
+ *               program that hides in the background and comes back does
  *
  * Everything printed is one line starting with a word, flushed as it is written,
  * so a test never has to tell apart a program that is thinking from a program
@@ -25,6 +27,7 @@
 #include <string.h>
 #include <errno.h>
 #include <poll.h>
+#include <signal.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -67,6 +70,13 @@ static void say(const char *format, ...) {
 	vprintf(format, args);
 	va_end(args);
 	fflush(stdout);
+}
+
+static volatile sig_atomic_t remap_asked;
+
+static void ask_remap(int signal) {
+	(void)signal;
+	remap_asked = 1;
 }
 
 /* ------------------------------------------------------------------ shared */
@@ -281,6 +291,7 @@ int main(int argc, char **argv) {
 	client.height = HEIGHT;
 	client.running = 1;
 	client.idle_ms = 30000;
+	signal(SIGUSR1, ask_remap);
 	const char *title = "Tessera test window";
 	const char *app_id = "tessera-test-window";
 	int globals_only = 0;
@@ -351,6 +362,16 @@ int main(int argc, char **argv) {
 
 	int waited = 0;
 	while (client.running) {
+		if (remap_asked) {
+			remap_asked = 0;
+			/* No buffer unmaps the window. xdg-shell then starts it over: an
+			 * empty commit, a configure, and only then a buffer again. */
+			wl_surface_attach(client.surface, NULL, 0, 0);
+			wl_surface_commit(client.surface);
+			client.shown = 0;
+			client.resize = 0;
+			wl_surface_commit(client.surface);
+		}
 		if (client.configure) {
 			client.configure = 0;
 			if (paint(&client) < 0) {

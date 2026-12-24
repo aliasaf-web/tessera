@@ -763,6 +763,18 @@ class AWindowInTheDesktop(TestWindow, DesktopMixin, unittest.TestCase):
                          f"leaving fullscreen did not restore the size: was {before}, "
                          f"the client says {self.configure_sizes(process.seen)}")
 
+    def test_a_window_that_comes_back_is_not_still_fullscreen(self):
+        """A program that hides its window and shows it again gets a new
+        window, not the fullscreen one it left."""
+        process, _lines = self.window()
+        before = self.settled(process)
+        self.ask("fullscreen")
+        self.assertNotEqual(self.settled(process), before)
+        process.send_signal(signal.SIGUSR1)
+        self.expect(process, "mapped", count=2)
+        self.assertEqual(self.settled(process), before,
+                         f"the window came back fullscreen: {process.seen}")
+
     def test_a_new_window_takes_the_screen_out_of_fullscreen(self):
         """Full screen must not be a trap.
 
