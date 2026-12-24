@@ -16,10 +16,6 @@ git history (`git log --oneline`).
   at.** Hover over it to see how many. It goes away when you open quick
   settings, where the notes are listed. When Do not disturb is on, a crossed
   bell takes its place, so you can tell why nothing is popping up.
-- **An install without any apps.** `TESSERA_APPS=minimal sh install.sh` installs
-  the desktop and what a laptop needs (Wi-Fi, Bluetooth, sound, battery,
-  screenshots, copy and paste) but no terminal, file manager, browser or other
-  app. The README says how to add your own.
 - **The installer warns about network files that can get in the way of Wi-Fi.**
   If `/etc/network/interfaces.d/` holds a file that defines a network
   interface, it says which one, because such a file may stop NetworkManager
@@ -27,6 +23,10 @@ git history (`git log --oneline`).
 
 ### Changed
 
+- **Tessera installs no apps.** A browser, file manager, text editor, picture
+  and video viewers are no longer added; only what the computer needs, and one
+  terminal. On an existing computer the apps stay, but `apt autoremove` will
+  offer to remove them.
 - **A download that fails during an install or an update is tried again**, up to
   three times, so a short break in the connection no longer stops it half way.
 

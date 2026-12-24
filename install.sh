@@ -35,7 +35,6 @@ BUILT_ON="$(date -u +%Y-%m-%d)"
 say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[33m%s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31m%s\033[0m\n\n' "$*"; exit 1; }
-installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'ok installed'; }
 
 # ---------------------------------------------------------------- checks
 
@@ -164,9 +163,8 @@ say "Installing the programs Tessera needs (this can take a while)"
 sudo apt-get update
 
 # What Tessera needs is described as two small packages (see data/packages),
-# so apt keeps track of it: "Depends" are always kept, and a "Recommends" app
-# that you remove stays removed, because apt only adds recommended packages
-# the first time or when a new version recommends something new.
+# so apt keeps track of it. Only what they "Depend" on is installed: what the
+# computer needs, and no apps beyond one terminal.
 PKGDIR="$(mktemp -d)"
 make_package() {
 	mkdir -p "$PKGDIR/$1/DEBIAN"
@@ -198,26 +196,8 @@ sudo systemctl mask --runtime greetd.service >/dev/null 2>&1 || true
 # A download that fails is tried again, up to three more times, so a short
 # break in the connection does not stop the install half way.
 APT_OPTS="-o Acquire::Retries=3"
-if [ "$MODE" = "install" ] && [ "${TESSERA_APPS:-full}" = "minimal" ]; then
-	# Minimal install: essential desktop features only, no user apps (not even foot).
-	# NetworkManager only recommends the program that joins Wi-Fi networks
-	# (wpasupplicant) and the table of allowed Wi-Fi channels (wireless-regdb),
-	# and --no-install-recommends leaves recommended packages out.
-	# shellcheck disable=SC2086
-	sudo apt-get $APT_OPTS install -y --no-install-recommends $PACKAGES \
-		xwayland network-manager wpasupplicant wireless-regdb bluez rfkill upower pipewire-audio \
-		wireplumber pulseaudio-utils xdg-user-dirs papirus-icon-theme \
-		fonts-inter fonts-noto-color-emoji grim slurp wl-clipboard \
-		playerctl lxpolkit
-elif [ "$MODE" = "install" ] || installed tessera-desktop; then
-	# shellcheck disable=SC2086
-	sudo apt-get $APT_OPTS install -y -o APT::Install-Recommends=true $PACKAGES
-else
-	# The first update after Tessera 1.0 or 1.1, which installed apps one by
-	# one: apps removed since then must stay removed.
-	# shellcheck disable=SC2086
-	sudo apt-get $APT_OPTS install -y --no-install-recommends $PACKAGES
-fi
+# shellcheck disable=SC2086
+sudo apt-get $APT_OPTS install -y --no-install-recommends $PACKAGES
 unmask_greetd
 rm -rf "$PKGDIR"
 
@@ -374,16 +354,9 @@ if [ "$MODE" = "install" ]; then
 		fi
 	done
 	xdg-user-dirs-update >/dev/null 2>&1 || true
-	if [ "${TESSERA_APPS:-full}" != "minimal" ]; then
-		mkdir -p "$HOME/.config/foot"
-		if [ ! -f "$HOME/.config/foot/foot.ini" ]; then
-			cp "$SRC/data/foot.ini" "$HOME/.config/foot/foot.ini"
-		fi
-		if command -v xdg-mime >/dev/null 2>&1 && [ -f /usr/share/applications/thunar.desktop ]; then
-			if [ -z "$(xdg-mime query default inode/directory 2>/dev/null)" ]; then
-				xdg-mime default thunar.desktop inode/directory || true
-			fi
-		fi
+	mkdir -p "$HOME/.config/foot"
+	if [ ! -f "$HOME/.config/foot/foot.ini" ]; then
+		cp "$SRC/data/foot.ini" "$HOME/.config/foot/foot.ini"
 	fi
 
 	# The Debian installer sets up the network in /etc/network/interfaces

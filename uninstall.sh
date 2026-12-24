@@ -1,6 +1,5 @@
 #!/bin/sh
-# Removes Tessera. Your files and the apps it installed (Firefox, Thunar, ...)
-# are kept. Run as your normal user:   sh uninstall.sh
+# Removes Tessera. Your files and apps are kept. Run as your normal user:   sh uninstall.sh
 
 set -eu
 PREFIX=/usr/local
@@ -82,5 +81,5 @@ echo "    without a password. They are left alone because other programs on this
 echo "    computer may rely on them; to take one back, run"
 echo "      sudo gpasswd -d $ME netdev"
 echo "    for the group you mean, and log out and in again."
-echo "  - the light/dark choice and icons for apps, and Thunar as the app for folders"
+echo "  - the light/dark choice and icons for apps"
 echo "Restart with:  sudo reboot   (you will get the normal text login, user $ME)"

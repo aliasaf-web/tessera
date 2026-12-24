@@ -240,9 +240,8 @@ class Shell:
 
     def screenshot(self, area=False):
         if not shutil.which("grim"):
-            # grim is one of the apps Tessera recommends rather than requires,
-            # so it can be missing: name the command that puts it back instead
-            # of pointing at an installer the person has already run.
+            # It can have been removed by hand: name the command that puts it
+            # back instead of pointing at an installer already run.
             self.notifications.notify_internal("Screenshots need the “grim” program",
                                                "Install it with:  sudo apt install grim")
             return
@@ -273,8 +272,8 @@ class Shell:
         def saved(ok, _out):
             if not ok:
                 return
-            # wl-copy is a recommended app too, so say what happened rather
-            # than promising a copy that did not take place.
+            # wl-copy can be missing too, so say what happened rather than
+            # promising a copy that did not take place.
             copied = shutil.which("wl-copy") is not None
             if copied:
                 with open(path, "rb") as f:

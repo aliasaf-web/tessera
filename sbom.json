@@ -35,10 +35,22 @@
       "source": "data/packages/tessera-desktop.control"
     },
     {
+      "name": "bluez",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
       "name": "build-essential",
       "version": "",
       "relationship": "depends",
       "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "ca-certificates",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
     },
     {
       "name": "ccache",
@@ -54,6 +66,24 @@
     },
     {
       "name": "dconf-gsettings-backend",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "fonts-inter",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "fonts-noto-color-emoji",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "foot",
       "version": "",
       "relationship": "depends",
       "source": "data/packages/tessera-desktop.control"
@@ -90,6 +120,12 @@
     },
     {
       "name": "greetd",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "grim",
       "version": "",
       "relationship": "depends",
       "source": "data/packages/tessera-desktop.control"
@@ -191,10 +227,22 @@
       "source": "data/packages/tessera-build-deps.control"
     },
     {
+      "name": "lxpolkit",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
       "name": "meson",
       "version": "",
       "relationship": "depends",
       "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "network-manager",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
     },
     {
       "name": "ninja-build",
@@ -203,13 +251,37 @@
       "source": "data/packages/tessera-build-deps.control"
     },
     {
+      "name": "papirus-icon-theme",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "pipewire-audio",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
       "name": "pkg-config",
       "version": "",
       "relationship": "depends",
       "source": "data/packages/tessera-build-deps.control"
     },
     {
+      "name": "playerctl",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
       "name": "polkitd",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "pulseaudio-utils",
       "version": "",
       "relationship": "depends",
       "source": "data/packages/tessera-desktop.control"
@@ -227,10 +299,58 @@
       "source": "data/packages/tessera-desktop.control"
     },
     {
+      "name": "rfkill",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "rtkit",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "slurp",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "upower",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
       "name": "wayland-protocols",
       "version": "",
       "relationship": "depends",
       "source": "data/packages/tessera-build-deps.control"
+    },
+    {
+      "name": "wireless-regdb",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "wireplumber",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "wl-clipboard",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "wpasupplicant",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
     },
     {
       "name": "xdg-desktop-portal",
@@ -251,7 +371,19 @@
       "source": "data/packages/tessera-desktop.control"
     },
     {
+      "name": "xdg-user-dirs",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
       "name": "xdg-utils",
+      "version": "",
+      "relationship": "depends",
+      "source": "data/packages/tessera-desktop.control"
+    },
+    {
+      "name": "xwayland",
       "version": "",
       "relationship": "depends",
       "source": "data/packages/tessera-desktop.control"
@@ -327,174 +459,6 @@
       "relationship": "linked",
       "version": "",
       "source": "compositor/meson.build"
-    },
-    {
-      "name": "bluez",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "celluloid",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "file-roller",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "firefox-esr",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "fonts-inter",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "fonts-noto-color-emoji",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "foot",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "gnome-text-editor",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "grim",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "gvfs-backends",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "loupe",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "lxpolkit",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "network-manager",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "papirus-icon-theme",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "pavucontrol",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "pipewire-audio",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "playerctl",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "pulseaudio-utils",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "rfkill",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "slurp",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "thunar",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "thunar-archive-plugin",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "tumbler",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "upower",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "wireplumber",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "wl-clipboard",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "xdg-user-dirs",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
-    },
-    {
-      "name": "xwayland",
-      "version": "",
-      "relationship": "recommends",
-      "source": "data/packages/tessera-desktop.control"
     }
   ]
 }
