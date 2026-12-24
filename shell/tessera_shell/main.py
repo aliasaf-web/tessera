@@ -32,6 +32,11 @@ from .switcher import Switcher  # noqa: E402
 from .theme import Theme, apply_app_theme, read_config  # noqa: E402
 
 
+# What to say when a shortcut's app is not installed.
+MISSING_APPS = {"no-browser": "No web browser is installed",
+                "no-files": "No file manager is installed"}
+
+
 class Shell:
     def __init__(self, app):
         self.app = app
@@ -221,7 +226,12 @@ class Shell:
                 self.audio.step(0.05 if action == "volume-up" else -0.05)
             self.osd.show(self.audio.icon(), 0 if self.audio.muted else self.audio.volume)
         elif action == "mic-mute":
-            self.audio.toggle_mic()
+            self.audio.toggle_mic(self._show_mic)
+        elif action in MISSING_APPS:
+            self.notifications.notify_internal(
+                MISSING_APPS[action],
+                "Install one, then choose it in Settings › Default apps.",
+                "dialog-information-symbolic")
         elif action in ("brightness-up", "brightness-down"):
             if not self.brightness.available:
                 return
@@ -235,6 +245,12 @@ class Shell:
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         elif action in ("screenshot", "screenshot-area"):
             self.screenshot(area=action == "screenshot-area")
+
+    def _show_mic(self, muted):
+        self.osd.show_message(
+            "microphone-sensitivity-muted-symbolic" if muted
+            else "microphone-sensitivity-high-symbolic",
+            "Microphone off" if muted else "Microphone on")
 
     # ------------------------------------------------------------ screenshots
 

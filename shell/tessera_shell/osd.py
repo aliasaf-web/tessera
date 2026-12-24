@@ -2,7 +2,7 @@
 
 from gi.repository import GLib, Gtk, Gtk4LayerShell as LayerShell
 
-from .layer import Edge, Layer, hbox, icon, layer_window, set_monitor
+from .layer import Edge, Layer, hbox, icon, label, layer_window, set_monitor
 
 
 class Osd:
@@ -20,7 +20,8 @@ class Osd:
         # Remove the default offsets so the bar uses the accent colour throughout.
         for name in ("low", "high", "full"):
             self.level.remove_offset_value(name)
-        box = hbox(14, self.icon, self.level)
+        self.text = label()
+        box = hbox(14, self.icon, self.level, self.text)
         box.add_css_class("osd")
         self.window.set_child(box)
         self.timer = None
@@ -30,8 +31,18 @@ class Osd:
         LayerShell.set_margin(self.window, Edge.BOTTOM, size["margin"] + size["bar"] + 24)
 
     def show(self, icon_name, value, monitor=None):
-        self.icon.set_from_icon_name(icon_name)
         self.level.set_value(max(0.0, min(1.0, value)))
+        self._present(icon_name, "", monitor)
+
+    def show_message(self, icon_name, text, monitor=None):
+        """The same pop-up with a few words instead of the level."""
+        self._present(icon_name, text, monitor)
+
+    def _present(self, icon_name, text, monitor):
+        self.icon.set_from_icon_name(icon_name)
+        self.text.set_label(text)
+        self.text.set_visible(bool(text))
+        self.level.set_visible(not text)
         set_monitor(self.window, monitor)
         self.window.present()
         if self.timer:

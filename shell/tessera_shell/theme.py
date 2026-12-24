@@ -266,6 +266,18 @@ window.tessera-layer, window.tessera-layer > * {
   background: transparent;
 }
 
+/* ---------- Hover labels ---------- */
+
+/* Named twice over so the clear background of our windows' children above does
+ * not reach them. */
+window.tessera-layer > tooltip, tooltip.background {
+  background: @surface@;
+  color: @text@;
+  border: 1px solid @border@;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
 /* ---------- Bar ---------- */
 
 .bar {

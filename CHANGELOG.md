@@ -23,6 +23,9 @@ git history (`git log --oneline`).
 
 ### Changed
 
+- The help screen is titled "Keyboard shortcuts" after the first time.
+- Log out, Restart and Shut down ask "Really …?" in quick settings, as the
+  app launcher does.
 - **Tessera installs no apps.** A browser, file manager, text editor, picture
   and video viewers are no longer added; only what the computer needs, and one
   terminal. On an existing computer the apps stay, but `apt autoremove` will
@@ -32,6 +35,15 @@ git history (`git log --oneline`).
 
 ### Fixed
 
+- **Hovering over sound, battery or Bluetooth on the bar shows that item**,
+  not the date.
+- **Hover labels have a solid background**, so window edges no longer show
+  through them.
+- **Super+B and Super+E say so when there is no browser or file manager**,
+  instead of doing nothing.
+- **The microphone key shows whether the microphone is now on or off.**
+- **A notification no longer disappears while the pointer is on it.**
+- The speaker button in quick settings reads Unmute while sound is muted.
 - **"Enhanced Open" Wi-Fi can be joined.** These networks, common in newer
   public hotspots, have no password, but the desktop asked for one and then
   failed to connect.

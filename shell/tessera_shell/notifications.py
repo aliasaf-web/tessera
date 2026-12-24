@@ -261,16 +261,24 @@ class Notifications:
                       self.invoke(i, "default") if d else self.close(i, 2))
         card.add_controller(click)
 
+        # A note being read stays; its time starts again when the pointer leaves.
+        motion = Gtk.EventControllerMotion()
+        motion.connect("enter", lambda *_a, i=nid, c=card: self._hold(i, c))
+        motion.connect("leave", lambda *_a, i=nid, c=card: self._release(i, c))
+        card.add_controller(motion)
+
         resident = hints.get("resident", False) if isinstance(hints, dict) else False
         if isinstance(resident, GLib.Variant):
             resident = resident.unpack()
         self.column.prepend(card)
-        self.active[nid] = {
-            "widget": card, "timer": None, "callback": None, "resident": bool(resident),
-        }
+        ms = 0  # stays until dismissed
         if timeout != 0 and urgency < 2:
             ms = self.DEFAULT_TIMEOUT if timeout < 0 else max(timeout, 1500)
-            self.active[nid]["timer"] = GLib.timeout_add(ms, self._expire, nid)
+        self.active[nid] = {
+            "widget": card, "ms": ms, "timer": None, "callback": None,
+            "resident": bool(resident),
+        }
+        self._release(nid, card)
         self._trim()
         self.window.present()
         return nid
@@ -279,6 +287,18 @@ class Notifications:
         ids = list(self.active.keys())
         while len(ids) > self.MAX_VISIBLE:
             self.close(ids.pop(0), 1)
+
+    def _hold(self, nid, card):
+        info = self.active.get(nid)
+        if info and info["widget"] is card and info["timer"]:
+            GLib.source_remove(info["timer"])
+            info["timer"] = None
+
+    def _release(self, nid, card):
+        """Starts the time a note has left on screen, if it has a limit."""
+        info = self.active.get(nid)
+        if info and info["widget"] is card and info["ms"] and not info["timer"]:
+            info["timer"] = GLib.timeout_add(info["ms"], self._expire, nid)
 
     def _expire(self, nid):
         if nid in self.active:

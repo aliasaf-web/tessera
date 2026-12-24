@@ -167,6 +167,8 @@ test('JSON text', executable('json_test', 'tests/json_test.c', 'src/json.c',
 test('text buffers', executable('buf_test', 'tests/buf_test.c', build_by_default: false))
 test('socket lines', executable('ipc_line_test', 'tests/ipc_line_test.c', 'src/ipc_line.c',
 	include_directories: include_directories('src'), build_by_default: false))
+test('shortcut commands', executable('command_test', 'tests/command_test.c',
+	build_by_default: false))
 test('tiling', executable('tile_test', 'tests/tile_test.c',
 	dependencies: wlroots.partial_dependency(compile_args: true, includes: true),
 	build_by_default: false))

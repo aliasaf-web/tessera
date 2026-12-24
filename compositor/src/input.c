@@ -21,6 +21,7 @@
 #include <wlr/util/log.h>
 #include <wlr/util/region.h>
 #include <xkbcommon/xkbcommon.h>
+#include "command_found.h"
 #include "server.h"
 
 static uint32_t now_msec(void) {
@@ -100,6 +101,15 @@ static void send_key_event(struct ts_server *server, const char *action) {
 	char line[128];
 	snprintf(line, sizeof(line), "{\"event\":\"key\",\"action\":\"%s\"}", action);
 	ipc_broadcast(server, line);
+}
+
+/* Opens the app behind a shortcut, or has the shell say that there is none. */
+static void open_app(struct ts_server *server, const char *cmd, const char *missing) {
+	if (command_found(cmd, getenv("PATH"))) {
+		server_spawn(cmd);
+	} else {
+		send_key_event(server, missing);
+	}
 }
 
 static bool handle_media_key(struct ts_server *server, xkb_keysym_t sym) {
@@ -227,10 +237,10 @@ static bool handle_binding(struct ts_server *server, uint32_t mods, xkb_keysym_t
 		server_spawn(server->config.terminal);
 		return true;
 	case XKB_KEY_e:
-		server_spawn(server->config.files);
+		open_app(server, server->config.files, "no-files");
 		return true;
 	case XKB_KEY_b:
-		server_spawn(server->config.browser);
+		open_app(server, server->config.browser, "no-browser");
 		return true;
 	case XKB_KEY_a:
 		send_key_event(server, "launcher");

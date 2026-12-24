@@ -201,6 +201,33 @@ class ConfigFile(unittest.TestCase):
 
 
 @needs_gtk
+class SoundAndMicrophone(unittest.TestCase):
+    def test_the_hover_label_says_the_volume(self):
+        from tessera_shell import services
+
+        audio = services.Audio.__new__(services.Audio)
+        audio.volume, audio.muted = 0.4, False
+        self.assertEqual(audio.describe(), "Volume 40%")
+        audio.muted = True
+        self.assertEqual(audio.describe(), "Sound is muted")
+
+    def test_the_microphone_key_reports_what_it_did(self):
+        from tessera_shell import services
+
+        def answer(args, done):
+            done(True, "Volume: 1.00 [MUTED]" if args[1] == "get-volume" else "")
+
+        heard = []
+        with mock.patch.object(services, "run_async", answer):
+            services.Audio.__new__(services.Audio).toggle_mic(heard.append)
+        self.assertEqual(heard, [True])
+
+    def test_hover_labels_are_not_see_through(self):
+        rule = "window.tessera-layer > tooltip, tooltip.background {"
+        self.assertIn(rule, theme.STYLESHEET)
+
+
+@needs_gtk
 class EnhancedOpenWifi(unittest.TestCase):
     """"Enhanced Open" (OWE) Wi-Fi is encrypted but has no password."""
 
@@ -386,6 +413,19 @@ class Notifications(unittest.TestCase):
 
     def post(self, center, summary="Hello"):
         return center.show("app", 0, "", summary, "", [], {}, -1)
+
+    def test_a_note_under_the_pointer_stays(self):
+        center, _ = self.centre(dnd=False)
+        card = object()
+        center.active[1] = {"widget": card, "ms": 60000, "timer": None}
+        center._release(1, card)
+        self.assertTrue(center.active[1]["timer"])
+        center._hold(1, card)
+        self.assertIsNone(center.active[1]["timer"])
+        center._release(1, object())  # the card it replaced
+        self.assertIsNone(center.active[1]["timer"])
+        center._release(1, card)
+        GLib.source_remove(center.active[1]["timer"])
 
     def test_do_not_disturb_with_a_click_action(self):
         center, _ = self.centre()
