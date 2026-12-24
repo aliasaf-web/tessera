@@ -792,8 +792,9 @@ void view_map_common(struct ts_view *view) {
 		view_set_fullscreen(view, true);
 	}
 
-	if (output) {
-		arrange_output(output);
+	/* A dialog goes to its parent's screen, which may not be the one in use. */
+	if (view->output) {
+		arrange_output(view->output);
 	} else {
 		view_update_frame(view);
 	}
@@ -826,6 +827,8 @@ void view_unmap_common(struct ts_view *view) {
 	}
 	view->surface = NULL;
 	view->requested_w = view->requested_h = 0;
+	/* A window shown again starts over: it asks again for what it wants. */
+	view->fullscreen = view->maximized = false;
 	cursor_rebase(server);
 	ipc_send_state(server);
 }
