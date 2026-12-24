@@ -373,44 +373,35 @@ class PackageStep(unittest.TestCase):
         start = text.index("sudo systemctl mask --runtime greetd.service")
         return text[start:text.index(self.END, start)]
 
-    def run_it(self, mode="install", apps="full", already_installed=False):
+    def run_it(self, mode):
         script = (
             "set -eu\n"
             f'MODE="{mode}"\n'
             'PACKAGES="/tmp/a.deb /tmp/b.deb"\n'
             'sudo() { printf "%s\\n" "$*"; }\n'
-            f"installed() {{ return {0 if already_installed else 1}; }}\n"
             + self.package_step())
-        env = {"PATH": "/usr/bin:/bin", "TESSERA_APPS": apps}
-        done = subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True, env=env)
+        done = subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True,
+                              env={"PATH": "/usr/bin:/bin"})
         return done.returncode, done.stdout + done.stderr
 
-    def test_a_first_install_gets_the_recommended_apps(self):
-        code, out = self.run_it()
-        self.assertEqual(code, 0, out)
-        self.assertIn("apt-get -o Acquire::Retries=3 install -y -o APT::Install-Recommends=true",
-                      out)
+    def test_installing_and_updating_add_no_recommended_packages(self):
+        for mode in ("install", "update"):
+            code, out = self.run_it(mode)
+            self.assertEqual(code, 0, out)
+            self.assertIn("apt-get -o Acquire::Retries=3 install -y --no-install-recommends "
+                          "/tmp/a.deb /tmp/b.deb", out)
 
-    def test_a_minimal_install_names_what_it_installs_and_leaves_the_apps_out(self):
-        code, out = self.run_it(apps="minimal")
-        self.assertEqual(code, 0, out)
-        self.assertIn("apt-get -o Acquire::Retries=3 install -y --no-install-recommends", out)
+    def test_the_desktop_brings_what_a_computer_needs_and_one_app(self):
+        control = (INSTALL_SH.parent / "data/packages/tessera-desktop.control").read_text(
+            encoding="utf-8")
+        self.assertNotIn("Recommends:", control)
+        depends = control.split("Depends:")[1].split("Description:")[0]
+        names = {name.strip() for name in depends.split(",")}
         for wanted in ("network-manager", "wpasupplicant", "wireless-regdb", "bluez",
-                       "pipewire-audio", "upower", "lxpolkit"):
-            self.assertIn(wanted, out.split())
-        for app in ("foot", "thunar", "firefox-esr"):
-            self.assertNotIn(app, out.split())
-
-    def test_an_update_keeps_the_recommended_apps_it_has(self):
-        code, out = self.run_it(mode="update", already_installed=True)
-        self.assertEqual(code, 0, out)
-        self.assertIn("-o APT::Install-Recommends=true", out)
-
-    def test_the_first_update_after_the_old_versions_does_not_bring_apps_back(self):
-        code, out = self.run_it(mode="update")
-        self.assertEqual(code, 0, out)
-        self.assertIn("--no-install-recommends", out)
-        self.assertNotIn("Install-Recommends=true", out)
+                       "pipewire-audio", "upower", "lxpolkit", "foot"):
+            self.assertIn(wanted, names)
+        for app in ("thunar", "firefox-esr", "gnome-text-editor", "loupe", "celluloid"):
+            self.assertNotIn(app, names)
 
 
 if __name__ == "__main__":

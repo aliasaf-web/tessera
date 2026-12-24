@@ -88,22 +88,12 @@ If you log out (or if the desktop ever stops), a simple text login appears
 instead: type your user name, press Enter, then your password. Restarting the
 laptop brings back the lock screen.
 
-**Want the desktop without any apps?** In step 2, type this instead of
-`sh install.sh`:
-
-```
-cd ~/tessera
-TESSERA_APPS=minimal sh install.sh
-```
-
-You still get everything the computer needs to work as a laptop or PC: Wi-Fi,
-Bluetooth, sound, battery, brightness, screenshots and copy and paste. You do not
-get a terminal, a file manager, a web browser or any other app, and the terminal
-key (**Super + Enter**) does nothing until you install one. To add your own, press
-**Ctrl + Alt + F2** for a text screen, log in, and type `sudo apt install`
-followed by the names of the apps you want, for example
-`sudo apt install foot firefox-esr`. **Ctrl + Alt + F7** goes back to the desktop.
-**Settings › About › Update** works without a terminal.
+**No apps come with Tessera.** You get everything the computer needs to work as a
+laptop or PC (Wi-Fi, Bluetooth, sound, battery, brightness, screenshots, copy and
+paste) and one small terminal. To add the apps you want, press **Super + Enter**
+and type `sudo apt install` followed by their names, for example
+`sudo apt install firefox-esr thunar`. **Super + B** (web browser) and
+**Super + E** (files) do nothing until you have installed one.
 
 ---
 
@@ -285,8 +275,8 @@ tessera-update
 ```
 
 Type your password when asked. It downloads the newest version, installs it and
-then offers to restart. Your settings are kept, and apps you removed (or things
-you turned off, such as Bluetooth) stay that way.
+then offers to restart. Your settings are kept, your own apps are not touched, and
+things you turned off, such as Bluetooth, stay off.
 
 It only fast-forwards the branch the folder is already on, and only if that
 branch follows a remote one and you have no changes of your own in the folder.

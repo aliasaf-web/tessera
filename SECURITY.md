@@ -100,8 +100,8 @@ These are known and accepted, not forgotten.
   written to disk by Tessera, not put on a command line, and not logged.
 - Settings live in `~/.config/tessera/config` and `/etc/tessera/config`, both
   plain files you can read.
-- The default list of what the desktop needs is in `data/packages`; removing a
-  recommended app keeps it removed.
+- The list of what the desktop needs is in `data/packages`. No apps beyond one
+  terminal are installed.
 
 ## Supported versions
 
