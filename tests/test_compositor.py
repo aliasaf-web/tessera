@@ -855,5 +855,39 @@ class WhatTheLockTakesAway(TestWindow, DesktopMixin, unittest.TestCase):
                       "a window behind the lock could be closed from the socket")
 
 
+class ScreensChangingHands(TestWindow, DesktopMixin, unittest.TestCase):
+    """A window must never be left on no screen at all."""
+
+    screens = "2"
+
+    def setUp(self):
+        self.processes = []
+        self.addCleanup(self.teardown_windows)
+
+    def use_only(self, name):
+        """Settings > Displays, as the file it writes: one screen on."""
+        path = os.path.join(self.env["XDG_CONFIG_HOME"], "tessera", "config")
+        with open(path, encoding="utf-8") as f:
+            kept = [line for line in f if not line.startswith("display.")]
+        for screen in ("HEADLESS-1", "HEADLESS-2"):
+            kept.append(f"display.{screen}.enabled={'true' if screen == name else 'false'}\n")
+        with open(path, "w", encoding="utf-8") as f:
+            f.writelines(kept)
+        self.ask("reload")
+        if not until(lambda: [o["name"] for o in self.state()["outputs"]] == [name]):
+            self.fail(f"never changed to {name} alone: {self.state()}\n{self.output()}")
+
+    def test_windows_follow_when_the_only_screen_is_swapped(self):
+        self.use_only("HEADLESS-2")
+        self.window()
+        self.ask("move-to-workspace", "3")
+        if not until(lambda: self.state()["occupied"] == [3]):
+            self.fail(f"the window never moved to workspace 3: {self.state()}")
+        for name in ("HEADLESS-1", "HEADLESS-2"):
+            self.use_only(name)
+            shown = self.state()["outputs"][0]
+            self.assertEqual(shown["occupied"], [3], f"the window was lost moving to {name}")
+
+
 if __name__ == "__main__":
     unittest.main()
