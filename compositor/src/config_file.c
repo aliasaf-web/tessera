@@ -203,6 +203,11 @@ static bool parse_position(const char *val, int *x, int *y) {
 	if (errno != 0 || end == y_part || *end != '\0') {
 		return false;
 	}
+	/* Far beyond any desk of screens, and small enough that adding screen
+	 * sizes to it cannot overflow. */
+	if (px < -100000 || px > 100000 || py < -100000 || py > 100000) {
+		return false;
+	}
 	*x = (int)px;
 	*y = (int)py;
 	return true;

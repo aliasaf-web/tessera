@@ -79,6 +79,10 @@ int main(int argc, char **argv) {
 		check(small && small->scale == 0, "a screen scale of 0.1 becomes automatic");
 		const struct ts_display_config *nan = display(&limits, "eDP-1");
 		check(nan && nan->scale == 0, "a screen scale of nan becomes automatic");
+		const struct ts_display_config *far_x = display(&limits, "DP-3");
+		check(far_x && far_x->place == TS_PLACE_AUTO, "an absurd X position is ignored");
+		const struct ts_display_config *far_y = display(&limits, "DP-4");
+		check(far_y && far_y->place == TS_PLACE_AUTO, "an absurd Y position is ignored");
 	} else {
 		printf("FAIL: no limits sample given\n");
 		failures++;

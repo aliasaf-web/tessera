@@ -92,8 +92,9 @@ laptop brings back the lock screen.
 laptop or PC (Wi-Fi, Bluetooth, sound, battery, brightness, screenshots, copy and
 paste) and one small terminal. To add the apps you want, press **Super + Enter**
 and type `sudo apt install` followed by their names, for example
-`sudo apt install firefox-esr thunar`. **Super + B** (web browser) and
-**Super + E** (files) do nothing until you have installed one.
+`sudo apt install firefox-esr thunar`. **Super + B** opens your web browser.
+**Super + E** opens Thunar, or your default file manager if Thunar is not
+installed. With neither installed, the keys tell you so.
 
 ---
 

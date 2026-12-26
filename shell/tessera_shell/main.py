@@ -32,9 +32,10 @@ from .switcher import Switcher  # noqa: E402
 from .theme import Theme, apply_app_theme, read_config  # noqa: E402
 
 
-# What to say when a shortcut's app is not installed.
-MISSING_APPS = {"no-browser": "No web browser is installed",
-                "no-files": "No file manager is installed"}
+# When the app set for a shortcut is not installed: what to say, and the kind of
+# thing whose default app can be opened in its place.
+MISSING_APPS = {"no-browser": ("No web browser is installed", None),
+                "no-files": ("No file manager is installed", "inode/directory")}
 
 
 class Shell:
@@ -228,10 +229,7 @@ class Shell:
         elif action == "mic-mute":
             self.audio.toggle_mic(self._show_mic)
         elif action in MISSING_APPS:
-            self.notifications.notify_internal(
-                MISSING_APPS[action],
-                "Install one, then choose it in Settings › Default apps.",
-                "dialog-information-symbolic")
+            self._app_missing(*MISSING_APPS[action])
         elif action in ("brightness-up", "brightness-down"):
             if not self.brightness.available:
                 return
@@ -245,6 +243,15 @@ class Shell:
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         elif action in ("screenshot", "screenshot-area"):
             self.screenshot(area=action == "screenshot-area")
+
+    def _app_missing(self, message, mime_type):
+        app = Gio.AppInfo.get_default_for_type(mime_type, False) if mime_type else None
+        if app is not None:
+            self.launcher.launch(app)
+            return
+        self.notifications.notify_internal(
+            message, "Install one, then choose it in Settings › Default apps.",
+            "dialog-information-symbolic")
 
     def _show_mic(self, muted):
         self.osd.show_message(

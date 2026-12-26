@@ -37,6 +37,11 @@ git history (`git log --oneline`).
 
 ### Fixed
 
+- **Super+E opens your default file manager** when the one set for it is not
+  installed.
+- A locked screen no longer reports the focused window's title over the
+  control socket.
+- A screen position too large to be real in the settings file is ignored.
 - **Hovering over sound, battery or Bluetooth on the bar shows that item**,
   not the date.
 - **Hover labels have a solid background**, so window edges no longer show

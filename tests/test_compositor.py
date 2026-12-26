@@ -838,8 +838,12 @@ class WhatTheLockTakesAway(TestWindow, DesktopMixin, unittest.TestCase):
             self.assertIn(name, before, f"the desktop never offered {name} at all")
 
         process, _lines = self.window()
+        self.assertTrue(self.state()["app_id"], "the window was never focused")
         self.ask("lock")
         self.wait_state(locked=True)
+        shut = self.state()
+        self.assertEqual((shut["title"], shut["app_id"]), ("", ""),
+                         "the locked desktop still names the window behind it")
 
         after = self.globals_of()
         for name in ("zwlr_screencopy_manager_v1", "zwlr_export_dmabuf_manager_v1",

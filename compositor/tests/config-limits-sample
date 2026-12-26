@@ -6,3 +6,6 @@ scale=8
 display.HDMI-A-1.scale=99
 display.DP-2.scale=0.1
 display.eDP-1.scale=nan
+# A position no desk of screens could have is not one.
+display.DP-3.position=2147483647,0
+display.DP-4.position=0,-99999999999
