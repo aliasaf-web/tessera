@@ -23,6 +23,8 @@ git history (`git log --oneline`).
 
 ### Changed
 
+- Cairn, a separate agent app that Tessera did not use or install, is no
+  longer part of this repository.
 - The help screen is titled "Keyboard shortcuts" after the first time.
 - Log out, Restart and Shut down ask "Really …?" in quick settings, as the
   app launcher does.

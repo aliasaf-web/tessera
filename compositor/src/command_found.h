@@ -36,7 +36,7 @@ static inline bool command_found(const char *cmd, const char *path) {
 	char file[4096];
 	if (memchr(cmd, '/', len) != NULL) {
 		int n = snprintf(file, sizeof(file), "%.*s", (int)len, cmd);
-		return n < 0 || (size_t)n >= sizeof(file) || program_at(file);
+		return n > 0 && (size_t)n < sizeof(file) && program_at(file);
 	}
 	while (path != NULL && *path != '\0') {
 		size_t dir = strcspn(path, ":");
