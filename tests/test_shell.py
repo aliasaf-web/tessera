@@ -201,6 +201,32 @@ class ConfigFile(unittest.TestCase):
 
 
 @needs_gtk
+class FileManagerKey(unittest.TestCase):
+    def press(self, default):
+        try:
+            from tessera_shell import main
+        except (ImportError, ValueError) as missing:
+            self.skipTest(f"no layer-shell bindings on this machine ({missing})")
+
+        shell = main.Shell.__new__(main.Shell)
+        shell.launcher, shell.notifications = mock.Mock(), mock.Mock()
+        with mock.patch.object(main.Gio.AppInfo, "get_default_for_type", return_value=default):
+            shell.on_key("no-files")
+        return shell
+
+    def test_opens_the_default_file_manager_instead(self):
+        app = object()
+        shell = self.press(app)
+        shell.launcher.launch.assert_called_once_with(app)
+        shell.notifications.notify_internal.assert_not_called()
+
+    def test_says_so_when_there_is_none(self):
+        shell = self.press(None)
+        shell.launcher.launch.assert_not_called()
+        shell.notifications.notify_internal.assert_called_once()
+
+
+@needs_gtk
 class SoundAndMicrophone(unittest.TestCase):
     def test_the_hover_label_says_the_volume(self):
         from tessera_shell import services

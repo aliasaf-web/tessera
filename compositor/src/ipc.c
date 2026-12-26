@@ -187,7 +187,8 @@ static char *state_text(struct ts_server *server) {
 	}
 
 	char title[512] = "", app[256] = "";
-	if (server->focused_view) {
+	/* A locked screen does not say what is behind it. */
+	if (server->focused_view && !server->locked) {
 		json_escape(title, sizeof(title), view_title(server->focused_view));
 		json_escape(app, sizeof(app), view_app_id(server->focused_view));
 	}
