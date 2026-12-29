@@ -193,9 +193,10 @@ static char *state_text(struct ts_server *server) {
 		json_escape(app, sizeof(app), view_app_id(server->focused_view));
 	}
 	fprintf(f, "],\"title\":\"%s\",\"app_id\":\"%s\",\"locked\":%s,"
-		"\"theme\":\"%s\",\"night_light\":%s,\"compact\":%s}",
+		"\"theme\":\"%s\",\"night_light\":%s,\"keep_awake\":%s,\"compact\":%s}",
 		title, app, server->locked ? "true" : "false",
 		server->theme.dark ? "dark" : "light", server->night_active ? "true" : "false",
+		server->keep_awake ? "true" : "false",
 		focused && output_is_compact(focused) ? "true" : "false");
 	fclose(f);
 	return text;
@@ -338,6 +339,10 @@ static void handle_command(struct ts_ipc_client *client, char *line) {
 	} else if (strcmp(line, "night-light") == 0 && arg) {
 		night_light_set(server, strcmp(arg, "toggle") == 0 ? !server->night_active
 			: strcmp(arg, "on") == 0);
+	} else if (strcmp(line, "keep-awake") == 0 && arg) {
+		idle_set_keep_awake(server, strcmp(arg, "toggle") == 0 ? !server->keep_awake
+			: strcmp(arg, "on") == 0);
+		ipc_send_state(server);
 	} else if (strcmp(line, "help") == 0) {
 		ipc_broadcast(server, "{\"event\":\"key\",\"action\":\"help\"}");
 	} else if (strcmp(line, "move-to-workspace") == 0 && arg) {
@@ -511,7 +516,8 @@ int ipc_client_main(int argc, char **argv) {
 		fprintf(stderr, "Usage: tessera msg COMMAND [ARGUMENT]\n"
 			"Commands: workspace N|next|prev [SCREEN], move-to-workspace N, focus ID,\n"
 			"          close, fullscreen, float, lock, reload, logout, exit, state, outputs,\n"
-			"          subscribe, version, dpms on|off, night-light on|off|toggle, help,\n"
+			"          subscribe, version, dpms on|off, night-light on|off|toggle,\n"
+			"          keep-awake on|off|toggle, help,\n"
 			"          exec\n"
 			"\n"
 			"exec was removed in 1.8.0. It ran any command as you at the request of\n"

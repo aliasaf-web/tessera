@@ -27,6 +27,10 @@ git history (`git log --oneline`).
 - **Settings → About can show what is new.** A "What is new" button there
   opens the newest section of the changelog in plain words, from the
   `CHANGELOG.md` the installer now puts beside `VERSION`.
+- **Quick settings has a Keep awake button.** While it is on, the screen
+  does not turn off and the computer does not lock — for reading,
+  watching or presenting. Turn it off when you are done; the usual
+  waiting times then count from that moment.
 
 ### Changed
 

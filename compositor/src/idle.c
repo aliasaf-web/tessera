@@ -12,6 +12,11 @@
  * can be seen: not from a hidden workspace, from under another window, or
  * from behind the lock screen. `leaving` is an inhibitor about to go. */
 static bool inhibited_except(struct ts_server *server, struct wlr_idle_inhibitor_v1 *leaving) {
+	/* The Keep awake button outranks every window: it holds however many
+	 * inhibitors come and go. */
+	if (server->keep_awake) {
+		return true;
+	}
 	struct wlr_idle_inhibitor_v1 *inhibitor;
 	wl_list_for_each(inhibitor, &server->idle_inhibit->inhibitors, link) {
 		/* A surface is on a screen only where part of it is visible. */
@@ -75,6 +80,15 @@ void idle_update_inhibit(struct ts_server *server) {
 	if (server->idle_inhibit != NULL) {
 		wlr_idle_notifier_v1_set_inhibited(server->idle_notifier, idle_inhibited(server));
 	}
+}
+
+/* The Quick Settings button. Either way the idle count starts again from
+ * now: switching it off should not lock the screen for time that passed
+ * while it was on, and switching it on brings a blanked screen back. */
+void idle_set_keep_awake(struct ts_server *server, bool on) {
+	server->keep_awake = on;
+	idle_update_inhibit(server);
+	idle_reset(server);
 }
 
 struct inhibitor {

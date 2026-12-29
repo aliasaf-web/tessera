@@ -484,6 +484,7 @@ struct ts_server {
 	int idle_elapsed;      /* minutes without input when the timer last fired */
 	int idle_next;         /* minutes without input when it fires next */
 	bool idle_screen_off;  /* the screen was turned off for being idle */
+	bool keep_awake;       /* the Quick Settings button: never lock or blank */
 
 	/* IPC */
 	int ipc_fd;
@@ -653,6 +654,7 @@ void wallpaper_output_destroyed(struct ts_output *output);
 void idle_init(struct ts_server *server);
 void idle_reset(struct ts_server *server);
 void idle_update_inhibit(struct ts_server *server);
+void idle_set_keep_awake(struct ts_server *server, bool on);
 
 /* logind.c */
 void logind_init(struct ts_server *server);

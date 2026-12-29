@@ -190,7 +190,7 @@ class DesktopMixin:
         state = self.ask("state")
         self.assertEqual(state.get("event"), "state")
         for key in ("workspace", "workspaces", "occupied", "urgent", "outputs", "title",
-                    "app_id", "locked", "theme", "night_light", "compact"):
+                    "app_id", "locked", "theme", "night_light", "keep_awake", "compact"):
             self.assertIn(key, state, f"a state line without {key!r}")
         self.assertGreaterEqual(state["workspace"], 1)
         self.assertLessEqual(state["workspace"], state["workspaces"])
@@ -199,7 +199,7 @@ class DesktopMixin:
             for number in state[key]:
                 self.assertGreaterEqual(number, 1)
                 self.assertLessEqual(number, state["workspaces"])
-        for key in ("locked", "night_light", "compact"):
+        for key in ("locked", "night_light", "keep_awake", "compact"):
             self.assertIsInstance(state[key], bool, f"{key} is not true or false")
         self.assertIsInstance(state["title"], str)
         self.assertIn(state["theme"], ("dark", "light"))
@@ -286,7 +286,8 @@ class Desktop(DesktopMixin, unittest.TestCase):
         answer and leave the desktop standing."""
         for words in (("close",), ("fullscreen",), ("float",), ("move-to-workspace", "3"),
                       ("focus", "17"), ("night-light", "toggle"), ("night-light", "on"),
-                      ("night-light", "off"), ("reload",)):
+                      ("night-light", "off"), ("keep-awake", "on"), ("keep-awake", "off"),
+                      ("reload",)):
             self.ask(*words)  # (an answer of "refused" fails the test itself)
         state = self.state()  # (and the desktop is still there to answer)
         self.assertFalse(state["locked"])
@@ -295,6 +296,19 @@ class Desktop(DesktopMixin, unittest.TestCase):
         self.ask("dpms", "off")
         self.ask("dpms", "on")
         self.wait_state(locked=False)
+
+    def test_keep_awake_holds_and_releases_the_screen(self):
+        """The Quick Settings button, over the socket: on holds the idle
+        plan off, off lets it run again, and toggle goes by what the
+        desktop itself has, so the tile and the truth cannot disagree."""
+        self.ask("keep-awake", "on")
+        self.wait_state(keep_awake=True)
+        self.ask("keep-awake", "off")
+        self.wait_state(keep_awake=False)
+        self.ask("keep-awake", "toggle")
+        self.wait_state(keep_awake=True)
+        self.ask("keep-awake", "toggle")
+        self.wait_state(keep_awake=False)
 
     def test_exec_refuses_and_starts_nothing(self):
         """It used to run whatever it was given. It now answers with the reason

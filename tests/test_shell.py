@@ -1397,6 +1397,26 @@ class QuickSettingsActions(unittest.TestCase):
             panel.toggle_night()
             send.assert_called_with("night-light", "toggle")
 
+    def test_keep_awake_toggles_at_the_desktop(self):
+        module, panel = self.panel()
+        with mock.patch.object(module.ipc, "send_async") as send:
+            panel.toggle_awake()
+            send.assert_called_once_with("keep-awake", "toggle")
+
+    def test_keep_awake_tile_shows_the_desktops_word(self):
+        _module, panel = self.panel()
+        panel.__dict__.pop("update_theme")
+        panel.dark_tile = mock.Mock()
+        panel.night_tile = mock.Mock()
+        panel.dnd_tile = mock.Mock()
+        panel.awake_tile = mock.Mock()
+        panel.shell.state = {"keep_awake": True}
+        panel.update_theme()
+        panel.awake_tile.set.assert_called_once_with(True, "On")
+        panel.shell.state = {}
+        panel.update_theme()
+        panel.awake_tile.set.assert_called_with(False, "Off")
+
     def test_lock_sleep_and_screenshots_hide_first(self):
         module, panel = self.panel()
         with mock.patch.object(module.ipc, "send_async") as send, \
