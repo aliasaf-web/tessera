@@ -548,7 +548,14 @@ int ipc_client_main(int argc, char **argv) {
 	if (derived && access(in_folder, F_OK) == 0) {
 		snprintf(path, sizeof(path), "%s", in_folder);
 	} else if (env && env[0]) {
-		snprintf(path, sizeof(path), "%s", env);
+		/* Checked, not silently cut short: a truncated path connects
+		 * nowhere and would be reported as "not running", which sends
+		 * the reader to restart a desktop that is perfectly well. */
+		int pn = snprintf(path, sizeof(path), "%s", env);
+		if (pn < 0 || (size_t)pn >= sizeof(path)) {
+			fprintf(stderr, "The socket path in TESSERA_SOCK is too long\n");
+			return 1;
+		}
 	} else if (derived) {
 		fprintf(stderr, "Tessera does not seem to be running (%s)\n", in_folder);
 		return 1;

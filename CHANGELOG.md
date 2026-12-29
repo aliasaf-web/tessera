@@ -34,6 +34,11 @@ git history (`git log --oneline`).
   offer to remove them.
 - **A download that fails during an install or an update is tried again**, up to
   three times, so a short break in the connection no longer stops it half way.
+- **The installer builds the compositor the way the tests do.** It used
+  `release` while CI ran the default `debugoptimized`, so the desktop in
+  the field was a build no test had ever run, and without the debug
+  information a crash report needs. An update moves an existing build
+  folder across to match.
 
 ### Fixed
 
@@ -73,6 +78,18 @@ git history (`git log --oneline`).
   notification history, as before.
 - **A program that gives a broken icon address no longer loses its
   notification.** The note now shows without an icon.
+- **The `gaps` setting means the same thing on both sides of the socket.**
+  Unset, empty, not a number and negative all follow `layout_size` now,
+  in the window manager and the shell alike; before, the bar's margins
+  could disagree with the windows when `gaps` was negative.
+- **A settings line too long to read is skipped whole, not read in two
+  parts.** The tail of an over-long line could previously be taken for a
+  setting of its own.
+- **`tessera msg` says when the socket path is too long** instead of
+  doing nothing and saying nothing.
+- **The shell reconnects by itself if the desktop restarts while it is
+  reconnecting.** It used to be able to stay disconnected, with the bar
+  frozen, until the shell was restarted by hand.
 
 ## 1.8.0 (29 November 2026)
 

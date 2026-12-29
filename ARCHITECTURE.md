@@ -74,8 +74,8 @@ Rules that keep this simple to reason about:
   scene graph or the Wayland object they belong to, and freed in a `destroy`
   handler. CI runs the tests under the sanitisers to keep that true.
 - **Pure helpers are in headers or their own file.** `tile_math.h`,
-  `idle_plan.h` and `json.c` have no wlroots dependency, which is why the C
-  tests can check them in milliseconds.
+  `idle_plan.h`, `nightlight_math.h` and `json.c` have no wlroots dependency,
+  which is why the C tests can check them in milliseconds.
 
 ## The control socket
 

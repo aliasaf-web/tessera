@@ -82,6 +82,12 @@ def read_config_file(path, values):
     try:
         with open(path, encoding="utf-8") as f:
             for line in f:
+                # A line longer than the window manager's buffer is skipped
+                # there whole (config_file.c `line_overflowed`), so skip it
+                # here too rather than reading a setting it never saw. The
+                # buffer holds 1023 characters including the newline.
+                if len(line.rstrip("\r\n")) > 1022:
+                    continue
                 line = line.strip()
                 if not line or line.startswith("#") or "=" not in line:
                     continue

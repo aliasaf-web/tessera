@@ -38,6 +38,26 @@ MISSING_APPS = {"no-browser": ("No web browser is installed", None),
                 "no-files": ("No file manager is installed", "inode/directory")}
 
 
+def gaps_for_config(cfg, compact):
+    """The space between windows, from the config as written.
+
+    This is the one table the window manager uses too (compositor/src/
+    config_file.c, `parse_gaps`): unset, empty, not a whole number, or
+    negative all mean "follow layout_size" (8 pixels compact, 14 otherwise);
+    0 to 64 is used as written, and anything larger is 64. The two halves
+    must agree or the bar's margins would not match the gaps the window
+    manager leaves - which is what `gaps=-1` used to do, being "auto" on
+    one side and clamped to 0 on this one."""
+    auto = 8 if compact else 14
+    try:
+        gaps = int(str(cfg.get("gaps", "")).strip())
+    except ValueError:
+        return auto
+    if gaps < 0:
+        return auto
+    return min(64, gaps)
+
+
 class Shell:
     def __init__(self, app):
         self.app = app
@@ -120,11 +140,7 @@ class Shell:
         height = monitor.get_geometry().height if monitor is not None else 1080
         size = self.cfg.get("layout_size", "auto")
         compact = size == "compact" or (size not in ("compact", "comfortable") and height <= 800)
-        try:
-            gaps = int(self.cfg.get("gaps", ""))
-            gaps = max(0, min(64, gaps))
-        except ValueError:
-            gaps = 8 if compact else 14
+        gaps = gaps_for_config(self.cfg, compact)
         return {"compact": compact, "gaps": gaps, "bar": 36 if compact else 44,
                 "margin": 8 if compact else 12}
 

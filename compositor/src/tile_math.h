@@ -6,21 +6,67 @@
 
 /* Where tiled window i of n goes in area: the first fills the left column
  * (ratio of the width), the rest share the right column, top to bottom,
- * with gap pixels between them. */
+ * with gap pixels between them.
+ *
+ * The extremes are clamped rather than trusted: gaps may be as large as
+ * the settings allow (64) with more windows than the height can hold
+ * between them, and a narrow area may be narrower than one gap. Without
+ * this the stack's height went to zero and then negative - a box no size
+ * request or frame can honour. When the gaps alone would take the whole
+ * height the gaps between stacked windows shrink first, so every window
+ * keeps at least a pixel; only an area shorter than the number of windows
+ * in it overflows the bottom. */
 static inline struct wlr_box tile_slot(struct wlr_box area, int gap, double ratio, int n, int i) {
 	if (n <= 1) {
 		return area;
 	}
-	int main_width = (int)((area.width - gap) * ratio);
+	if (gap < 0) {
+		gap = 0;
+	}
+	if (ratio < 0) {
+		ratio = 0;
+	} else if (ratio > 1) {
+		ratio = 1;
+	}
+	if (i < 0) {
+		i = 0;
+	} else if (i >= n) {
+		i = n - 1;
+	}
+	int avail_w = area.width - gap;
+	if (avail_w < 0) {
+		avail_w = 0;
+	}
+	int main_width = (int)(avail_w * ratio);
 	if (i == 0) {
 		return (struct wlr_box){ area.x, area.y, main_width, area.height };
 	}
 	int stack_n = n - 1;
-	int total = area.height - (stack_n - 1) * gap;
+	int eff_gap = gap;
+	int total = area.height - (stack_n - 1) * eff_gap;
+	if (total < stack_n) {
+		eff_gap = stack_n > 1 && area.height > stack_n
+			? (area.height - stack_n) / (stack_n - 1) : 0;
+		total = area.height - (stack_n - 1) * eff_gap;
+		if (total < stack_n) {
+			total = stack_n;
+		}
+	}
+	int unit = total / stack_n;
+	if (unit < 1) {
+		unit = 1;
+	}
+	int stack_w = area.width - main_width - gap;
+	if (stack_w < 0) {
+		stack_w = 0;
+	}
 	int idx = i - 1;
-	int y = area.y + idx * (total / stack_n + gap);
-	int height = idx == stack_n - 1 ? area.y + area.height - y : total / stack_n;
-	return (struct wlr_box){ area.x + main_width + gap, y, area.width - main_width - gap, height };
+	int y = area.y + idx * (unit + eff_gap);
+	int height = idx == stack_n - 1 ? area.y + area.height - y : unit;
+	if (height < 1) {
+		height = 1;
+	}
+	return (struct wlr_box){ area.x + main_width + gap, y, stack_w, height };
 }
 
 /* How far the slide between two workspaces has carried a window, in pixels:

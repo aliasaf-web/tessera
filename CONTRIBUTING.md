@@ -43,11 +43,18 @@ python3 tools/update-readme.py --check
 Cppcheck and the sanitiser build are in CI too; see the workflow file for the
 exact flags, which matter (the suppressions are named and explained there).
 
-To try the desktop without installing it, from a text console:
+To try the desktop without installing it, from a text console, on wlroots'
+headless backend (the same way `tests/test_compositor.py` runs it, so it
+needs no screen of its own):
 
 ```sh
-./build/tessera -s off &          # -s off: nested in an existing session
+WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
+WLR_HEADLESS_OUTPUTS=1 TESSERA_STARTUP=true ./build/tessera &
 ```
+
+`tessera` takes no `-s` flag: from a real session it is started by
+`tessera-session`, and for a nested try inside a running desktop, run the
+command above from a terminal there instead.
 
 ## What a good change looks like
 

@@ -278,7 +278,10 @@ else
 fi
 fresh_build() {
 	rm -rf "$BUILDDIR"
-	meson setup "$BUILDDIR" "$SRC/compositor" --prefix="$PREFIX" --buildtype=release
+	# The same build type CI uses (meson.build's default): release differs
+	# by optimisation level and sheds the debug information a crash report
+	# needs, so the desktop in the field was one no test had ever run.
+	meson setup "$BUILDDIR" "$SRC/compositor" --prefix="$PREFIX" --buildtype=debugoptimized
 	ninja -C "$BUILDDIR"
 }
 # An update only rebuilds what changed; a full build is the fallback.
@@ -290,6 +293,10 @@ if [ "$MODE" = "update" ] && [ -f "$BUILDDIR/build.ninja" ]; then
 	if [ "$CCACHE" = yes ] && ! grep -q ccache "$BUILDDIR/build.ninja"; then
 		meson setup --reconfigure "$BUILDDIR" >/dev/null 2>&1 || true
 	fi
+	# A build folder made by an older installer is still "release": ask
+	# meson for the build type above, so one update moves it across rather
+	# than keeping the old setting until the folder happens to be rebuilt.
+	meson setup --reconfigure "$BUILDDIR" --buildtype=debugoptimized >/dev/null 2>&1 || true
 	ninja -C "$BUILDDIR" || fresh_build
 else
 	fresh_build

@@ -12,6 +12,13 @@ name: Checks
 on:
   push:
   pull_request:
+  # Once a week the fuzz job alone runs ten minutes per harness instead of
+  # one (see FUZZ_SECONDS there): a corpus that only ever gets a minute at
+  # a time stops finding new things, and nobody notices for months. The
+  # other jobs are skipped on a schedule - nothing has changed for them
+  # to check.
+  schedule:
+    - cron: "23 4 * * 1"
 
 # Nothing here writes anything back to GitHub. Saying so means a compromised
 # dependency in one of the steps cannot use the job's token to push a commit
@@ -21,12 +28,15 @@ permissions:
 
 # A push while the previous run of the same branch is still going makes the
 # older one pointless: it is cancelled so the newest result comes sooner.
+# The weekly fuzz run is its own group, so a push does not cancel an hour
+# of fuzzing that is nearly done.
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.ref }}${{ github.event_name == 'schedule' && '-weekly' || '' }}
   cancel-in-progress: true
 
 jobs:
   checks:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     container: debian:trixie
     # A test that cannot finish should say so rather than hold a runner: the
@@ -76,11 +86,15 @@ jobs:
           # --cflags-only-I rather than --cflags: cppcheck reads the same tree the
           # compiler does, but it is not a compiler, and a `-pthread` or
           # `-fno-strict-aliasing` handed over by pkg-config is an error to it.
-          # Only `warning` is enabled to start with, and the run is the thing that
-          # decides what the code is ready for: performance and portability are the
-          # two to add once the findings that are already here are answered, not
-          # before - a check that has to be muted on its first day is a check
-          # nobody will ever unmute.
+          # `warning` and `portability` are enabled (portability joins warning
+          # now that the first findings are answered; it is the check that
+          # catches code that only works on one compiler's idea of C).
+          # `performance` is deliberately not: most of what it flags here is
+          # wlroots' own by-value box arguments, which are the API every
+          # compositor on it uses, so enabling it would start by asking for
+          # forty suppressions of lines that are not wrong - a check that
+          # has to be muted on its first day is a check nobody will ever
+          # unmute.
           #
           # Three things are muted, all of them the tool's model of wlroots rather
           # than anything in the code, and each named so that anyone can go and
@@ -105,7 +119,7 @@ jobs:
           # `tessera msg version` at all, since it is made by pasting a macro into a
           # string; meson passes it, and the value does not matter to the analysis.
           cppcheck --quiet --inline-suppr --std=c11 --language=c \
-            --enable=warning --error-exitcode=1 \
+            --enable=warning,portability --error-exitcode=1 \
             --suppress=uninitvar --suppress=normalCheckLevelMaxBranches \
             --suppress=memleak -DTESSERA_VERSION='"0.0.0"' \
             -DWLR_USE_UNSTABLE -Icompositor/src -Ibuild \
@@ -176,14 +190,17 @@ jobs:
   # libFuzzer itself has only ever been run by hand, by whoever last read
   # CONTRIBUTING.md. A harness nobody runs is a comment.
   #
-  # A minute each, not an hour: the point of a run per pull request is that the
-  # corpus keeps moving and a new crash shows up on the change that caused it.
-  # Deeper runs belong on a schedule, and would belong here the day somebody
-  # asks for one.
+  # A minute each on a pull request, not an hour: the point of that run is
+  # that a new crash shows up on the change that caused it. The weekly
+  # scheduled run (see the `schedule:` trigger at the top) gets ten minutes
+  # each, because a corpus that never gets more than a minute at a time
+  # stops finding new things after a while.
   fuzz:
     runs-on: ubuntu-latest
     container: debian:trixie
-    timeout-minutes: 15
+    # A scheduled run gets ten minutes a harness, and the time to match:
+    # four of them at ten minutes, plus building, is most of an hour.
+    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 15 }}
     defaults:
       run:
         shell: bash
@@ -220,21 +237,37 @@ jobs:
             | tee "${RUNNER_TEMP:-/tmp}/fuzz.log"
           ninja -C build-fuzz 2>&1 | tee -a "${RUNNER_TEMP:-/tmp}/fuzz.log"
 
-      # Each harness gets a corpus of its own. It is not cached between runs on
-      # purpose: caching means naming an action by a moving tag, and this tree
-      # pins those to commits for a reason. Three minutes a pull request is
-      # cheap; an unpinned action in a workflow that reads every pull request
-      # is not.
-      - name: Run each harness for a minute
+      # Each harness gets a corpus of its own, seeded from the inputs kept
+      # in compositor/fuzz/corpus and carried between runs by the cache:
+      # what libFuzzer finds stays found, so each run starts further in
+      # than the last instead of from the same four starting points every
+      # time. The cache action is pinned to a commit, like checkout above,
+      # for the same reason: it runs on every pull request, and what it
+      # does is what then runs.
+      - name: Bring back the corpus from the last run
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684  # v4.2.3
+        with:
+          path: corpus
+          key: fuzz-corpus-v1-${{ hashFiles('compositor/fuzz/corpus/**') }}
+          restore-keys: |
+            fuzz-corpus-v1-
+
+      - name: Run each harness
+        env:
+          # 60 seconds on a pull request, 600 on the weekly schedule.
+          FUZZ_SECONDS: ${{ github.event_name == 'schedule' && '600' || '60' }}
         run: |
           log="${RUNNER_TEMP:-/tmp}/fuzz.log"
           mkdir -p corpus/config corpus/json corpus/buf corpus/ipc
+          # The seeds in the repository first, so a finding anybody can
+          # check out is never only in a cache.
+          cp -r compositor/fuzz/corpus/. corpus/
           # The real settings file is the best seed there is for the parser.
           cp data/config corpus/config/0001-real-config
           status=0
           for target in config json buf ipc; do
-            echo "== fuzz-$target, 60 seconds ==" | tee -a "$log"
-            if ! ./build-fuzz/fuzz-$target -max_total_time=60 -rss_limit_mb=4096 \
+            echo "== fuzz-$target, $FUZZ_SECONDS seconds ==" | tee -a "$log"
+            if ! ./build-fuzz/fuzz-$target -max_total_time="$FUZZ_SECONDS" -rss_limit_mb=4096 \
                 -artifact_prefix="${RUNNER_TEMP:-/tmp}/crash-$target-" \
                 "corpus/$target" >"${RUNNER_TEMP:-/tmp}/fuzz-$target.out" 2>&1; then
               status=1
@@ -247,6 +280,16 @@ jobs:
           done
           exit "$status"
 
+      # Saved even when a harness found something: the inputs that got
+      # there are the valuable part, crash or no crash. A fork's pull
+      # request cannot write this repository's cache, so it does not try.
+      - name: Keep the corpus for the next run
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684  # v4.2.3
+        with:
+          path: corpus
+          key: fuzz-corpus-v1-${{ hashFiles('compositor/fuzz/corpus/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Put the failure on the check run
         if: failure()
         run: python3 tools/ci-annotate.py "${RUNNER_TEMP:-/tmp}"/*.log
@@ -258,6 +301,7 @@ jobs:
   # so that install is a step of its own which may fail: without them there is
   # nothing to check, and saying so out loud is worth more than a red tick.
   sanitizers:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     container: debian:trixie
     timeout-minutes: 20
@@ -326,6 +370,7 @@ jobs:
   # compile and then misbehave. Building it is the cheap half of that check; the
   # tests need a desktop, their skips are handled in the job above.
   build-arm64:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04-arm
     container: debian:trixie
     timeout-minutes: 20

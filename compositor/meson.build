@@ -172,6 +172,8 @@ test('shortcut commands', executable('command_test', 'tests/command_test.c',
 test('tiling', executable('tile_test', 'tests/tile_test.c',
 	dependencies: wlroots.partial_dependency(compile_args: true, includes: true),
 	build_by_default: false))
+test('night light', executable('nightlight_test', 'tests/nightlight_test.c',
+	dependencies: math, build_by_default: false))
 
 # The fuzzers: junk in, looking for a crash in the code anyone at the keyboard
 # can reach by writing a config file or naming a window. Clang only, and off by

@@ -1,0 +1,12 @@
+theme=light
+accent=#12abEF
+scale=abc
+gaps=-9
+night_light_from=25:99
+night_light_temperature=99999
+display.HDMI-A-1.mode=3840x2160@59.94
+display.HDMI-A-1.position=-100000,100000
+display.eDP-1.scale=nan
+wallpaper="/tmp/a b.png"
+keyboard_layout=
+unknown_key=value
