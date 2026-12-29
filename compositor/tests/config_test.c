@@ -47,6 +47,29 @@ static int gaps_in(const char *line) {
 	return c.gaps;
 }
 
+/* The same, for the scroll speed multiplier. */
+static double scroll_in(const char *line) {
+	char path[] = "/tmp/tessera-config-test-XXXXXX";
+	int fd = mkstemp(path);
+	if (fd < 0) {
+		return -99;
+	}
+	FILE *f = fdopen(fd, "w");
+	if (f == NULL) {
+		close(fd);
+		unlink(path);
+		return -99;
+	}
+	fputs(line, f);
+	fclose(f);
+	struct ts_config c;
+	config_defaults(&c);
+	config_read_file(&c, path);
+	config_limit(&c);
+	unlink(path);
+	return c.scroll_speed;
+}
+
 static const struct ts_display_config *display(const struct ts_config *c, const char *name) {
 	for (int i = 0; i < c->display_count; i++) {
 		if (strcmp(c->displays[i].name, name) == 0) {
@@ -73,6 +96,7 @@ int main(int argc, char **argv) {
 	check(!c.gestures, "false");
 	check(fabs(c.scale - 1.25) < 1e-9, "scale");
 	check(c.gaps == 12, "gaps");
+	check(fabs(c.scroll_speed - 1.0) < 1e-9, "scroll speed unset in the sample is normal");
 	/* The gaps table the shell mirrors (main.py gaps_for_config): unset,
 	 * empty, not a number and negative are all -1, "follow layout_size";
 	 * a written 0 stays 0, and more than 64 is 64. */
@@ -84,6 +108,18 @@ int main(int argc, char **argv) {
 	check(gaps_in("gaps=0\n") == 0, "gaps written 0 stays 0");
 	check(gaps_in("gaps=200\n") == 64, "gaps over 64 is clamped to 64");
 	check(gaps_in("theme=dark\n") == -1, "gaps unset means auto");
+
+	/* Scroll speed is a multiplier, 1 is normal. Not a number, 0 and
+	 * negative all read as 1 through parse_double and the limit; the
+	 * ends of the range are clamped. */
+	check(fabs(scroll_in("scroll_speed=0.4\n") - 0.4) < 1e-9, "scroll speed slower as written");
+	check(fabs(scroll_in("scroll_speed=2\n") - 2.0) < 1e-9, "scroll speed faster as written");
+	check(fabs(scroll_in("scroll_speed=abc\n") - 1.0) < 1e-9, "scroll speed not a number is normal");
+	check(fabs(scroll_in("scroll_speed=0\n") - 1.0) < 1e-9, "scroll speed 0 is normal");
+	check(fabs(scroll_in("scroll_speed=-1\n") - 1.0) < 1e-9, "scroll speed negative is normal");
+	check(fabs(scroll_in("scroll_speed=nan\n") - 1.0) < 1e-9, "scroll speed nan is normal");
+	check(fabs(scroll_in("scroll_speed=99\n") - 3.0) < 1e-9, "scroll speed over the top is clamped");
+	check(fabs(scroll_in("scroll_speed=0.01\n") - 0.1) < 1e-9, "scroll speed under the bottom is clamped");
 
 	/* A line longer than the buffer is skipped whole: its tail must not be
 	 * read back as a setting of its own. Here the tail would be a perfectly
