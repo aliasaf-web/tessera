@@ -332,6 +332,9 @@ class SettingsAboutText(unittest.TestCase):
                 pass
 
         class FakeButton:
+            def __init__(self, label=None):
+                pass
+
             def set_valign(self, _align):
                 pass
 
@@ -357,20 +360,20 @@ class SettingsAboutText(unittest.TestCase):
         fake_gtk = types.SimpleNamespace(
             Button=FakeButton,
             Align=types.SimpleNamespace(CENTER=0),
-            StringList=types.SimpleNamespace(new=staticmethod(lambda items: list(items))),
+            StringList=types.SimpleNamespace(new=lambda items: list(items)),
             StringObject=object,
-            PropertyExpression=types.SimpleNamespace(new=staticmethod(lambda *a: None)))
+            PropertyExpression=types.SimpleNamespace(new=lambda *a: None))
         with mock.patch.object(module, "Adw", fake_adw), \
                 mock.patch.object(module, "Gtk", fake_gtk), \
                 mock.patch.object(module, "keyboard_layouts", return_value=layouts), \
                 mock.patch.object(module, "keyboard_variants",
                                   side_effect=lambda lay: variants.get(lay, [("", "Default")])):
             group = module.SettingsWindow.page_keyboard(window)
-        layout_row, variant_row = group.rows[0], group.rows[1]
+            layout_row, variant_row = group.rows[0], group.rows[1]
+            self.assertEqual(variant_row.values, ["", "intl"])
+            self.assertEqual(variant_row.selected, 1)
+            layout_row.on_change("gb")
         self.assertEqual((layout_row.title, variant_row.title), ("Layout", "Variant"))
-        self.assertEqual(variant_row.values, ["", "intl"])
-        self.assertEqual(variant_row.selected, 1)
-        layout_row.on_change("gb")
         self.assertIn(("keyboard_layout", "gb"), saved)
         self.assertIn(("keyboard_variant", ""), saved)
         self.assertEqual(variant_row.values, ["", "colemak"])
