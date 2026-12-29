@@ -3,6 +3,7 @@
     python3 -m unittest discover -s tests -t .
 """
 
+import io
 import os
 import pathlib
 import re
@@ -194,6 +195,101 @@ class SoundDeviceChanges(unittest.TestCase):
         self.settings.apply_sound_device("set-default-source", "gone")
         _args, done = self.runner.started[-1]
         done(False, "no sink")
+
+
+@needs_gtk
+class SettingsAboutText(unittest.TestCase):
+    """The words on the About page and the small parsers behind them,
+    with the system files they read replaced by words of our own."""
+
+    def setUp(self):
+        self.settings = shell_module("settings")
+
+    def fake_files(self, files):
+        """Patch open() so only the paths in `files` exist, with the
+        contents given. Anything else is a missing file."""
+        def _open(path, *args, **kwargs):
+            if path in files:
+                return io.StringIO(files[path])
+            raise OSError(f"no such file in this test: {path}")
+
+        return mock.patch("builtins.open", side_effect=_open)
+
+    def test_build_text_tells_the_story(self):
+        cases = [
+            ({}, ""),
+            ({"commit": "abc1234"}, "commit abc1234"),
+            ({"commit": "abc1234", "branch": "main"}, "commit abc1234 on main"),
+            ({"commit": "abc1234", "branch": "main", "changed": "yes"},
+             "commit abc1234 on main, with changes of your own"),
+            ({"commit": "abc1234", "built": "2026-11-26"},
+             "commit abc1234, installed 2026-11-26"),
+            ({"built": "2026-11-26"}, "installed 2026-11-26"),
+        ]
+        for note, expected in cases:
+            with mock.patch.object(self.settings, "read_provenance", return_value=note):
+                self.assertEqual(self.settings.build_text(), expected, note)
+
+    def test_os_and_cpu_names(self):
+        with self.fake_files({"/etc/os-release": 'PRETTY_NAME="Debian GNU/Linux 13"\n'}):
+            self.assertEqual(self.settings.os_name(), "Debian GNU/Linux 13")
+        with self.fake_files({}), \
+                mock.patch.object(self.settings.platform, "system", return_value="Linux"):
+            self.assertEqual(self.settings.os_name(), "Linux")
+        with self.fake_files({"/proc/cpuinfo": "model name\t: Intel(R)   Core(TM) i7\n"}):
+            self.assertEqual(self.settings.cpu_name(), "Intel(R) Core(TM) i7")
+        with self.fake_files({}), \
+                mock.patch.object(self.settings.platform, "machine", return_value="x86_64"):
+            self.assertEqual(self.settings.cpu_name(), "x86_64")
+
+    def test_memory_and_disk_text(self):
+        with self.fake_files({"/proc/meminfo": "MemTotal:       16777216 kB\n"}):
+            self.assertEqual(self.settings.memory_text(), "16.0 GB")
+        with self.fake_files({"/proc/meminfo": "MemTotal: lots\n"}):
+            self.assertEqual(self.settings.memory_text(), "Unknown")
+        with self.fake_files({}):
+            self.assertEqual(self.settings.memory_text(), "Unknown")
+        usage = types.SimpleNamespace(free=5_000_000_000, total=250_000_000_000)
+        with mock.patch.object(self.settings.shutil, "disk_usage", return_value=usage):
+            self.assertEqual(self.settings.disk_text(), "5 GB free of 250 GB")
+        with mock.patch.object(self.settings.shutil, "disk_usage", side_effect=OSError):
+            self.assertEqual(self.settings.disk_text(), "Unknown")
+
+    def test_keyboard_files(self):
+        with self.fake_files({"/etc/default/keyboard": 'XKBLAYOUT="us,de"\n'}):
+            self.assertEqual(self.settings.system_keyboard(), "us")
+        with self.fake_files({}):
+            self.assertEqual(self.settings.system_keyboard(), "gb")
+        listing = ("! layout\nus  English (US)\ngb  English (UK)\n\n"
+                   "! option\nfoo  Not A Layout\n")
+        with self.fake_files({"/usr/share/X11/xkb/rules/evdev.lst": listing}):
+            self.assertEqual(self.settings.keyboard_layouts(),
+                             [("gb", "English (UK)"), ("us", "English (US)")])
+        with self.fake_files({}):
+            self.assertEqual(self.settings.keyboard_layouts(), [])
+
+    def test_data_dir_and_app_command(self):
+        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": "/xdg"}):
+            self.assertEqual(self.settings.data_dir(), "/xdg/tessera")
+        with mock.patch.dict(os.environ, {"HOME": "/home/tester"}):
+            os.environ.pop("XDG_DATA_HOME", None)
+            self.assertEqual(self.settings.data_dir(),
+                             "/home/tester/.local/share/tessera")
+
+        class FakeApp:
+            def __init__(self, command_line, executable=""):
+                self.command_line, self.executable = command_line, executable
+
+            def get_commandline(self):
+                return self.command_line
+
+            def get_executable(self):
+                return self.executable
+
+        self.assertEqual(self.settings.app_command(FakeApp("foot %u --flag %F")),
+                         "foot --flag")
+        self.assertEqual(self.settings.app_command(FakeApp("", "/usr/bin/foot %U")),
+                         "/usr/bin/foot")
 
 
 @needs_gtk
@@ -688,7 +784,7 @@ class IpcSend(unittest.TestCase):
     behaves like one: send() waits on the interface thread, so a desktop
     that never answers must not be able to hold it hostage."""
 
-    def serve_once(self, reply):
+    def serve_once(self, reply, pieces=False):
         runtime = tempfile.mkdtemp(prefix="tessera-ipc-send-")
         self.addCleanup(shutil.rmtree, runtime, True)
         path = os.path.join(runtime, "tessera-wayland-0.sock")
@@ -707,10 +803,17 @@ class IpcSend(unittest.TestCase):
                 conn, _addr = server.accept()
                 with conn:
                     heard.append(conn.recv(4096))
-                    if reply is not None:
-                        conn.sendall(reply)
-                    else:
-                        time.sleep(3)
+                    try:
+                        if reply is None:
+                            time.sleep(3)
+                        elif pieces:
+                            conn.sendall(reply[:5])
+                            time.sleep(0.1)
+                            conn.sendall(reply[5:])
+                        else:
+                            conn.sendall(reply)
+                    except OSError:
+                        pass  # the client hung up first (the oversized test)
 
         thread = threading.Thread(target=serve, daemon=True)
         thread.start()
@@ -735,6 +838,23 @@ class IpcSend(unittest.TestCase):
         self.assertIsNone(ipc.send("lock"))
         self.assertLess(time.monotonic() - started, 2.5,
                         "send() waited on a desktop that never answered")
+
+    def test_a_reply_in_pieces_comes_back_whole(self):
+        """A reply can arrive in several packets; send() reads to the
+        newline rather than treating the first chunk as the whole."""
+        heard, thread = self.serve_once(b'{"ok":true}\n', pieces=True)
+        self.assertEqual(ipc.send("lock"), {"ok": True})
+        thread.join(timeout=5)
+        self.assertEqual(heard, [b"lock\n"])
+
+    def test_an_endless_reply_is_cut_off(self):
+        """Two megabytes with no newline: send() stops at its bound and
+        answers None, instead of reading until the desktop stops."""
+        _heard, _thread = self.serve_once(b"x" * (2 * 1024 * 1024))
+        started = time.monotonic()
+        self.assertIsNone(ipc.send("lock"))
+        self.assertLess(time.monotonic() - started, 2.5,
+                        "send() kept reading an endless reply")
 
 
 @needs_gtk
@@ -789,6 +909,99 @@ class EventStreamWhenTheDesktopDiesAtOnce(unittest.TestCase):
         GLib.timeout_add_seconds(30, loop.quit)
         loop.run()
         self.assertTrue(lost, "the shell kept retrying a desktop that only hangs up")
+
+
+@needs_gtk
+class EventStreamDelivers(unittest.TestCase):
+    """The healthy path, which the give-up tests do not reach: events
+    arrive over the socket, and after the desktop restarts they arrive
+    again on a fresh connection. Same real-socket, real-loop setup and
+    listen-before-connect care as the hangup test."""
+
+    def fake_desktop(self, path, lines, hold, wait_free=False):
+        """One fake desktop lifetime on `path`: accept, read the
+        subscribe line into the returned list, send each of `lines`,
+        then stay open (`hold`) or hang up and take the socket file
+        with it. With `wait_free`, first wait for a previous lifetime
+        to take the path away (the restart case)."""
+        listening = threading.Event()
+        heard = []
+
+        def serve():
+            if wait_free:
+                for _ in range(200):
+                    if not os.path.exists(path):
+                        break
+                    time.sleep(0.05)
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+                server.bind(path)
+                server.listen(1)
+                listening.set()
+                conn, _addr = server.accept()
+                with conn:
+                    heard.append(conn.recv(4096))
+                    for line in lines:
+                        conn.sendall(line)
+                    if hold:
+                        time.sleep(30)
+            if not hold:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
+
+        threading.Thread(target=serve, daemon=True).start()
+        if not wait_free:
+            self.assertTrue(listening.wait(timeout=5),
+                            "the fake desktop never started listening")
+        return heard
+
+    def use_runtime(self, runtime):
+        env = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime,
+                                           "WAYLAND_DISPLAY": "wayland-0"})
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("TESSERA_SOCK", None)
+
+    def run_stream(self, events, give_up_after=5, timeout=20):
+        """Runs an EventStream until two events arrive (or the timeout
+        safety net quits the loop, which the assertions then punish)."""
+        loop = GLib.MainLoop()
+
+        def on_event(event):
+            events.append(event)
+            if len(events) >= 2:
+                loop.quit()
+
+        ipc.EventStream(on_event, give_up_after=give_up_after)
+        GLib.timeout_add_seconds(timeout, loop.quit)
+        loop.run()
+
+    def test_events_arrive_over_the_socket(self):
+        runtime = tempfile.mkdtemp(prefix="tessera-ipc-live-")
+        self.addCleanup(shutil.rmtree, runtime, True)
+        path = os.path.join(runtime, "tessera-wayland-0.sock")
+        heard = self.fake_desktop(path, [b'{"workspace": 1}\n', b'{"focus": "x"}\n'],
+                                  hold=True)
+        self.use_runtime(runtime)
+        events = []
+        self.run_stream(events)
+        self.assertEqual(events, [{"workspace": 1}, {"focus": "x"}])
+        self.assertEqual(heard, [b"subscribe\n"])
+
+    def test_events_arrive_again_after_a_restart(self):
+        runtime = tempfile.mkdtemp(prefix="tessera-ipc-restart-")
+        self.addCleanup(shutil.rmtree, runtime, True)
+        path = os.path.join(runtime, "tessera-wayland-0.sock")
+        heard_first = self.fake_desktop(path, [b'{"workspace": 1}\n'], hold=False)
+        heard_second = self.fake_desktop(path, [b'{"workspace": 2}\n'], hold=True,
+                                         wait_free=True)
+        self.use_runtime(runtime)
+        events = []
+        self.run_stream(events)
+        self.assertEqual(events, [{"workspace": 1}, {"workspace": 2}])
+        self.assertEqual(heard_first, [b"subscribe\n"])
+        self.assertEqual(heard_second, [b"subscribe\n"])
 
 
 @needs_gtk
