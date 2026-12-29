@@ -109,7 +109,7 @@ class Launcher:
         footer.append(button(hbox(8, icon("system-lock-screen-symbolic"), label("Lock")),
                              css="flat", on_click=self.lock))
         footer.append(ConfirmButton("system-log-out-symbolic", "Log out", "Really log out?",
-                                    lambda: ipc.send("logout")).widget)
+                                    lambda: ipc.send_async("logout")).widget)
         footer.append(ConfirmButton("system-reboot-symbolic", "Restart", "Really restart?",
                                     services.reboot).widget)
         footer.append(ConfirmButton("system-shutdown-symbolic", "Shut down", "Really shut down?",
@@ -236,7 +236,7 @@ class Launcher:
 
     def lock(self):
         self.hide()
-        ipc.send("lock")
+        ipc.send_async("lock")
 
     def show(self, monitor=None):
         set_monitor(self.window, monitor)

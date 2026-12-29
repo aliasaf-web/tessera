@@ -856,6 +856,47 @@ class IpcSend(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 2.5,
                         "send() kept reading an endless reply")
 
+    def test_async_reply_arrives_on_the_main_loop(self):
+        heard, thread = self.serve_once(b'{"ok":true}\n')
+        replies = []
+        loop = GLib.MainLoop()
+
+        def done(reply):
+            replies.append(reply)
+            loop.quit()
+
+        ipc.send_async("lock", done=done)
+        GLib.timeout_add_seconds(10, loop.quit)
+        loop.run()
+        thread.join(timeout=5)
+        self.assertEqual(replies, [{"ok": True}])
+        self.assertEqual(heard, [b"lock\n"])
+
+    def test_async_send_does_not_wait_for_a_silent_desktop(self):
+        """The point of send_async: the caller comes back at once, and
+        the failure arrives later as a done(None) on the main loop."""
+        self.serve_once(None)
+        replies = []
+        loop = GLib.MainLoop()
+
+        def done(reply):
+            replies.append(reply)
+            loop.quit()
+
+        started = time.monotonic()
+        ipc.send_async("lock", done=done)
+        self.assertLess(time.monotonic() - started, 0.5,
+                        "send_async waited like send does")
+        GLib.timeout_add_seconds(10, loop.quit)
+        loop.run()
+        self.assertEqual(replies, [None])
+
+    def test_async_without_a_callback_still_sends(self):
+        heard, thread = self.serve_once(b'{"ok":true}\n')
+        ipc.send_async("lock")
+        thread.join(timeout=5)
+        self.assertEqual(heard, [b"lock\n"])
+
 
 @needs_gtk
 class EventStreamWhenTheDesktopDiesAtOnce(unittest.TestCase):
@@ -1346,7 +1387,7 @@ class QuickSettingsActions(unittest.TestCase):
     def test_dark_and_night_go_through_the_config_and_the_socket(self):
         module, panel = self.panel()
         with mock.patch.object(module, "write_config_value") as write, \
-                mock.patch.object(module.ipc, "send") as send:
+                mock.patch.object(module.ipc, "send_async") as send:
             panel.toggle_dark()
             write.assert_called_once_with("theme", "light")
             send.assert_called_once_with("reload")
@@ -1358,7 +1399,7 @@ class QuickSettingsActions(unittest.TestCase):
 
     def test_lock_sleep_and_screenshots_hide_first(self):
         module, panel = self.panel()
-        with mock.patch.object(module.ipc, "send") as send, \
+        with mock.patch.object(module.ipc, "send_async") as send, \
                 mock.patch.object(module.services, "suspend") as suspend:
             panel.lock()
             send.assert_called_once_with("lock")

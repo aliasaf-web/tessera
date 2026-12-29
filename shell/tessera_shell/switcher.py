@@ -91,7 +91,7 @@ class Switcher:
                 item.add_css_class("selected")
             item.set_child(vbox(8, image, text))
             item.set_focus_on_click(False)
-            item.connect("clicked", lambda _b, wid=win["id"]: ipc.send("focus", wid))
+            item.connect("clicked", lambda _b, wid=win["id"]: ipc.send_async("focus", wid))
             self.row.append(item)
         if 0 <= selected < len(windows):
             win = windows[selected]

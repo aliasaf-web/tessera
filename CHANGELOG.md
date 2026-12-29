@@ -46,6 +46,12 @@ git history (`git log --oneline`).
   the field was a build no test had ever run, and without the debug
   information a crash report needs. An update moves an existing build
   folder across to match.
+- **Buttons no longer wait for the desktop.** Commands from the bar,
+  quick settings, the launcher, Settings and the switcher now go through
+  `ipc.send_async`: the wait happens on a side thread and any answer
+  arrives back on the interface thread, so a slow or stuck desktop
+  cannot freeze the bar for a second. The one reply still waited for is
+  the Displays page's list of screens, because the page is built from it.
 
 ### Fixed
 
