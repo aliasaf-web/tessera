@@ -5,9 +5,9 @@ import pwd
 
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
-from . import ipc, services
+from . import clipboard, ipc, services
 from .apps import app_under, matches
-from .layer import (button, click_outside_closes, fullscreen_overlay, hbox, icon,
+from .layer import (button, clear, click_outside_closes, fullscreen_overlay, hbox, icon,
                     label, on_escape, set_monitor, vbox)
 
 
@@ -93,6 +93,17 @@ class Launcher:
         scroller.set_vexpand(True)
         scroller.set_child(self.flow)
         self.card.append(scroller)
+
+        # Copies made earlier, newest first. Selecting one puts it back
+        # on the clipboard instead of making the person copy it again
+        # from wherever it first came from.
+        self.clip_list = Gtk.ListBox()
+        self.clip_list.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.clip_box = vbox(8, label("Recent copies", "heading"))
+        self.clip_box.append(self.clip_list)
+        self.clip_box.set_visible(False)
+        self._clips = []
+        self.card.append(self.clip_box)
 
         self.empty = label("No apps match your search", "dim", xalign=0.5)
         self.empty.set_visible(False)
@@ -183,7 +194,38 @@ class Launcher:
 
     def refilter(self):
         self.flow.invalidate_filter()
-        self.empty.set_visible(self._first_visible() is None)
+        clips_shown = self.refresh_clips()
+        # "No apps match" would be a lie when a copy does: the search
+        # found something, just not an app.
+        self.empty.set_visible(self._first_visible() is None and not clips_shown)
+
+    def refresh_clips(self):
+        """Rebuild the Recent copies section from what is kept, matching
+        the search the same way apps are matched. Returns True when
+        anything is showing."""
+        shown = clipboard.visible_entries(clipboard.load_history(),
+                                          self.search.get_text())
+        self._clips = shown
+        clear(self.clip_list)
+        for text in shown:
+            snippet = label(clipboard.snippet(text), ellipsize=True)
+            snippet.set_hexpand(True)
+            self.clip_list.append(button(
+                snippet, css="flat", tooltip=text[:1000],
+                on_click=lambda t=text: self.copy_clip(t)))
+        self.clip_box.set_visible(bool(shown))
+        return bool(shown)
+
+    def copy_clip(self, text):
+        clipboard.record(text)
+        if clipboard.copy_to_clipboard(text):
+            self.hide()
+            self.shell.notifications.notify_internal("Copied", clipboard.snippet(text))
+        else:
+            self.hide()
+            self.shell.notifications.notify_internal(
+                "wl-clipboard is missing",
+                "Install it with:  sudo apt install wl-clipboard")
 
     def _first_visible(self):
         child = self.flow.get_first_child()
@@ -221,6 +263,9 @@ class Launcher:
             app = first.app if first is not None else None
         if app is not None:
             self.launch(app)
+        elif self._clips:
+            # Enter with no app matched takes the newest copy that did.
+            self.copy_clip(self._clips[0])
 
     def launch(self, app):
         self.hide()

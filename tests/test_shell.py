@@ -1565,6 +1565,97 @@ class NotificationHints(unittest.TestCase):
         self.assertIsNone(module.pixbuf_from_hint("not a hint"))
 
 
+class ClipboardHistory(unittest.TestCase):
+    """The copies list behind the launcher's Recent copies: newest
+    first, no duplicates, nothing huge or binary, and the file itself
+    private, since a clipboard history holds whatever was copied."""
+
+    def setUp(self):
+        self.clipboard = shell_module("clipboard")
+        self.folder = tempfile.TemporaryDirectory(prefix="tessera-clip-test-")
+        self.addCleanup(self.folder.cleanup)
+        self.path = os.path.join(self.folder.name, "clipboard.json")
+
+    def test_newest_first_and_no_duplicates(self):
+        cb = self.clipboard
+        self.assertEqual(cb.load_history(self.path), [])
+        self.assertTrue(cb.record("one", self.path))
+        self.assertTrue(cb.record("two", self.path))
+        self.assertEqual(cb.load_history(self.path), ["two", "one"])
+        # Copying an older entry again lifts it back to the front.
+        self.assertTrue(cb.record("one", self.path))
+        self.assertEqual(cb.load_history(self.path), ["one", "two"])
+        self.assertTrue(cb.record("one", self.path))
+        self.assertEqual(cb.load_history(self.path), ["one", "two"])
+
+    def test_what_is_turned_away(self):
+        cb = self.clipboard
+        for refused in ("", "   ", "a\x00b", "x" * (cb.MAX_CHARS + 1)):
+            self.assertFalse(cb.record(refused, self.path), repr(refused[:20]))
+        self.assertTrue(cb.record("x" * cb.MAX_CHARS, self.path))
+        self.assertFalse(cb.record_bytes(b"\xff\xfe binary", self.path))
+        self.assertEqual(cb.load_history(self.path), ["x" * cb.MAX_CHARS])
+
+    def test_the_list_is_capped_and_the_file_is_private(self):
+        cb = self.clipboard
+        for i in range(cb.MAX_ENTRIES + 10):
+            cb.record(f"copy {i}", self.path)
+        kept = cb.load_history(self.path)
+        self.assertEqual(len(kept), cb.MAX_ENTRIES)
+        self.assertEqual(kept[0], f"copy {cb.MAX_ENTRIES + 9}")
+        self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
+
+    def test_a_broken_file_is_an_empty_history(self):
+        cb = self.clipboard
+        pathlib.Path(self.path).write_text("{not json", encoding="utf-8")
+        self.assertEqual(cb.load_history(self.path), [])
+        pathlib.Path(self.path).write_text('{"not": "a list"}', encoding="utf-8")
+        self.assertEqual(cb.load_history(self.path), [])
+
+    def test_snippets_and_search(self):
+        cb = self.clipboard
+        self.assertEqual(cb.snippet("one\ntwo  three"), "one two three")
+        long = cb.snippet("word " * 40)
+        self.assertTrue(long.endswith("…"))
+        self.assertLessEqual(len(long), 90)
+        entries = ["a big red fox", "small blue hen", "RED barn"]
+        self.assertEqual(cb.visible_entries(entries, ""), entries)
+        self.assertEqual(cb.visible_entries(entries, "red"),
+                         ["a big red fox", "RED barn"])
+        self.assertEqual(cb.visible_entries(entries, "fox red"), ["a big red fox"])
+        self.assertEqual(cb.visible_entries(entries, "green"), [])
+        many = [f"c{i}" for i in range(9)]
+        self.assertEqual(len(cb.visible_entries(many, "")), 5)
+
+    def test_the_watch_command_records_stdin(self):
+        env = dict(os.environ, XDG_DATA_HOME=self.folder.name,
+                   PYTHONPATH=str(ROOT / "shell"))
+        kept = os.path.join(self.folder.name, "tessera", "clipboard.json")
+        done = subprocess.run([sys.executable, "-m", "tessera_shell.clipboard"],
+                              input=b"copied text\nsecond line",
+                              capture_output=True, env=env, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.clipboard.load_history(kept),
+                         ["copied text\nsecond line"])
+        done = subprocess.run([sys.executable, "-m", "tessera_shell.clipboard"],
+                              input=b"\xff\xfe", capture_output=True,
+                              env=env, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.clipboard.load_history(kept),
+                         ["copied text\nsecond line"])
+
+    def test_copying_feeds_wl_copy(self):
+        cb = self.clipboard
+        with mock.patch.object(cb.shutil, "which", return_value="/usr/bin/wl-copy"), \
+                mock.patch.object(cb.subprocess, "Popen") as popen:
+            self.assertTrue(cb.copy_to_clipboard("hello"))
+            self.assertEqual(popen.call_args[0][0][0], "wl-copy")
+            popen.return_value.stdin.write.assert_called_once_with(b"hello")
+            popen.return_value.stdin.close.assert_called_once()
+        with mock.patch.object(cb.shutil, "which", return_value=None):
+            self.assertFalse(cb.copy_to_clipboard("hello"))
+
+
 class Readme(unittest.TestCase):
     def test_shortcuts_up_to_date(self):
         result = subprocess.run([sys.executable, str(ROOT / "tools" / "update-readme.py"),
