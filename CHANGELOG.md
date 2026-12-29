@@ -31,6 +31,10 @@ git history (`git log --oneline`).
   does not turn off and the computer does not lock — for reading,
   watching or presenting. Turn it off when you are done; the usual
   waiting times then count from that moment.
+- **Settings → Keyboard can choose a variant.** Under the layout there is
+  now a Variant list (Default, International, Dvorak and the rest the
+  system knows). Changing the layout puts the variant back to Default,
+  since a variant belongs to one layout.
 
 ### Changed
 

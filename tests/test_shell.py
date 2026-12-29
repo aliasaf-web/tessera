@@ -268,6 +268,59 @@ class SettingsAboutText(unittest.TestCase):
         with self.fake_files({}):
             self.assertEqual(self.settings.keyboard_layouts(), [])
 
+        listing = ("! variant\n"
+                   "intl  us: English (US) - English (international)\n"
+                   "dvorak  us: English (US) - Dvorak\n"
+                   "basic  gb: English (UK)\n"
+                   "proto  xx: Not Ours\n"
+                   "! option\n"
+                   "altgr:intl  Not A Variant\n")
+        with self.fake_files({"/usr/share/X11/xkb/rules/evdev.lst": listing}):
+            self.assertEqual(self.settings.keyboard_variants("us"),
+                             [("", "Default"),
+                              ("dvorak", "English (US) - Dvorak"),
+                              ("intl", "English (US) - English (international)")])
+            self.assertEqual(self.settings.keyboard_variants("gb"),
+                             [("", "Default"), ("basic", "English (UK)")])
+            self.assertEqual(self.settings.keyboard_variants("de"), [("", "Default")])
+        with self.fake_files({}):
+            self.assertEqual(self.settings.keyboard_variants("us"), [("", "Default")])
+
+    def test_keyboard_page_variant_follows_the_layout(self):
+        """A variant belongs to one layout: the page offers the current
+        layout's own, and choosing another layout puts the variant back
+        to Default instead of leaving a code the new layout may not have."""
+        module = self.settings
+        layouts = [("us", "English (US)"), ("gb", "English (UK)")]
+        variants = {"us": [("", "Default"), ("intl", "US International")],
+                    "gb": [("", "Default"), ("colemak", "GB Colemak")]}
+        window = module.SettingsWindow.__new__(module.SettingsWindow)
+        window.cfg = {"keyboard_layout": "us", "keyboard_variant": "intl"}
+        window.loading = False
+        saved = []
+        window.save = lambda key, value: saved.append((key, value))
+        with mock.patch.object(module, "keyboard_layouts", return_value=layouts), \
+                mock.patch.object(module, "keyboard_variants",
+                                  side_effect=lambda lay: variants.get(lay, [("", "Default")])):
+            page = window.page_keyboard()
+        rows = {}
+        stack = [page]
+        while stack:
+            widget = stack.pop()
+            if isinstance(widget, module.Adw.ComboRow):
+                rows[widget.get_title()] = widget
+            child = widget.get_first_child()
+            while child is not None:
+                stack.append(child)
+                child = child.get_next_sibling()
+        self.assertEqual(rows["Variant"].values, ["", "intl"])
+        self.assertEqual(rows["Variant"].get_selected(), 1)
+        rows["Layout"].set_selected(1)
+        self.assertIn(("keyboard_layout", "gb"), saved)
+        self.assertIn(("keyboard_variant", ""), saved)
+        self.assertEqual(rows["Variant"].values, ["", "colemak"])
+        self.assertEqual(rows["Variant"].get_selected(), 0)
+
     def test_data_dir_and_app_command(self):
         with mock.patch.dict(os.environ, {"XDG_DATA_HOME": "/xdg"}):
             self.assertEqual(self.settings.data_dir(), "/xdg/tessera")

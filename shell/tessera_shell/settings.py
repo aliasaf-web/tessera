@@ -101,6 +101,32 @@ def keyboard_layouts():
     return layouts
 
 
+def keyboard_variants(layout):
+    """Variants of one layout known to the system, as (code, name).
+
+    The first entry is always ("", "Default"): no variant means the
+    layout's own arrangement, which is what an empty keyboard_variant
+    already means to the desktop."""
+    variants = []
+    try:
+        with open("/usr/share/X11/xkb/rules/evdev.lst", encoding="utf-8") as f:
+            section = None
+            for line in f:
+                if line.startswith("!"):
+                    section = line[1:].strip()
+                    continue
+                if section != "variant" or not line.strip():
+                    continue
+                code, _, rest = line.strip().partition(" ")
+                lay, sep, name = rest.partition(":")
+                if sep and lay.strip() == layout:
+                    variants.append((code, name.strip() or code))
+    except OSError:
+        pass
+    variants.sort(key=lambda item: item[1].lower())
+    return [("", "Default")] + variants
+
+
 def system_keyboard():
     try:
         with open("/etc/default/keyboard", encoding="utf-8") as f:
@@ -347,12 +373,14 @@ class SettingsWindow(Adw.ApplicationWindow):
         if subtitle:
             row.set_subtitle(subtitle)
         row.set_model(Gtk.StringList.new([text for _value, text in choices]))
-        values = [value for value, _text in choices]
-        if current in values:
-            row.set_selected(values.index(current))
+        # Kept on the row so a list that depends on another row (the
+        # keyboard variant follows the layout) can be replaced in place.
+        row.values = [value for value, _text in choices]
+        if current in row.values:
+            row.set_selected(row.values.index(current))
         row.connect("notify::selected",
-                    lambda r, _p: on_change(values[r.get_selected()])
-                    if not self.loading and r.get_selected() < len(values) else None)
+                    lambda r, _p: on_change(r.values[r.get_selected()])
+                    if not self.loading and r.get_selected() < len(r.values) else None)
         return row
 
     def switch(self, title, subtitle, active, on_change):
@@ -746,11 +774,30 @@ class SettingsWindow(Adw.ApplicationWindow):
         layouts = keyboard_layouts()
         current = self.cfg.get("keyboard_layout", "") or system_keyboard()
         if layouts:
+            variant = self.combo("Variant", "An alternative arrangement of the same layout",
+                                 keyboard_variants(current),
+                                 self.cfg.get("keyboard_variant", ""),
+                                 lambda v: self.save("keyboard_variant", v))
+            variant.set_enable_search(True)
+            variant.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
+
+            def layout_changed(value):
+                # A variant belongs to one layout, so changing the layout
+                # puts the variant back to that layout's own arrangement
+                # rather than leaving a code the new layout may not have.
+                self.save("keyboard_layout", value)
+                choices = keyboard_variants(value)
+                variant.set_model(Gtk.StringList.new([text for _code, text in choices]))
+                variant.values = [code for code, _text in choices]
+                variant.set_selected(0)
+                self.save("keyboard_variant", "")
+
             row = self.combo("Layout", "The language your keyboard is printed for",
-                             layouts, current, lambda v: self.save("keyboard_layout", v))
+                             layouts, current, layout_changed)
             row.set_enable_search(True)
             row.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
             group.add(row)
+            group.add(variant)
         else:
             group.add(Adw.ActionRow(title="Layout", subtitle=current))
 
