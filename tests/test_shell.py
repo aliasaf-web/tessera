@@ -289,37 +289,93 @@ class SettingsAboutText(unittest.TestCase):
     def test_keyboard_page_variant_follows_the_layout(self):
         """A variant belongs to one layout: the page offers the current
         layout's own, and choosing another layout puts the variant back
-        to Default instead of leaving a code the new layout may not have."""
+        to Default instead of leaving a code the new layout may not have.
+        The widgets are stand-ins because this suite runs without a
+        screen; the page method itself is the real one."""
         module = self.settings
         layouts = [("us", "English (US)"), ("gb", "English (UK)")]
         variants = {"us": [("", "Default"), ("intl", "US International")],
                     "gb": [("", "Default"), ("colemak", "GB Colemak")]}
-        window = module.SettingsWindow.__new__(module.SettingsWindow)
-        window.cfg = {"keyboard_layout": "us", "keyboard_variant": "intl"}
-        window.loading = False
+
+        class FakeRow:
+            def __init__(self, title):
+                self.title = title
+                self.values = []
+                self.labels = []
+                self.selected = 0
+                self.on_change = None
+
+            def set_model(self, model):
+                self.labels = list(model)
+
+            def set_selected(self, index):
+                self.selected = index
+
+            def set_enable_search(self, _yes):
+                pass
+
+            def set_expression(self, _expr):
+                pass
+
+        class FakeGroup:
+            def __init__(self, title=None):
+                self.rows = []
+
+            def add(self, row):
+                self.rows.append(row)
+
+        class FakeActionRow:
+            def __init__(self, title=None, subtitle=None):
+                self.title = title
+
+            def add_suffix(self, _widget):
+                pass
+
+        class FakeButton:
+            def set_valign(self, _align):
+                pass
+
+            def connect(self, *_args):
+                pass
+
+        def fake_combo(title, _subtitle, choices, current, on_change):
+            row = FakeRow(title)
+            row.values = [value for value, _text in choices]
+            row.labels = [text for _value, text in choices]
+            row.selected = row.values.index(current) if current in row.values else 0
+            row.on_change = on_change
+            return row
+
         saved = []
-        window.save = lambda key, value: saved.append((key, value))
-        with mock.patch.object(module, "keyboard_layouts", return_value=layouts), \
+        window = types.SimpleNamespace(
+            cfg={"keyboard_layout": "us", "keyboard_variant": "intl"},
+            loading=False,
+            save=lambda key, value: saved.append((key, value)),
+            combo=fake_combo,
+            page_with=lambda group: group)
+        fake_adw = types.SimpleNamespace(PreferencesGroup=FakeGroup, ActionRow=FakeActionRow)
+        fake_gtk = types.SimpleNamespace(
+            Button=FakeButton,
+            Align=types.SimpleNamespace(CENTER=0),
+            StringList=types.SimpleNamespace(new=staticmethod(lambda items: list(items))),
+            StringObject=object,
+            PropertyExpression=types.SimpleNamespace(new=staticmethod(lambda *a: None)))
+        with mock.patch.object(module, "Adw", fake_adw), \
+                mock.patch.object(module, "Gtk", fake_gtk), \
+                mock.patch.object(module, "keyboard_layouts", return_value=layouts), \
                 mock.patch.object(module, "keyboard_variants",
                                   side_effect=lambda lay: variants.get(lay, [("", "Default")])):
-            page = window.page_keyboard()
-        rows = {}
-        stack = [page]
-        while stack:
-            widget = stack.pop()
-            if isinstance(widget, module.Adw.ComboRow):
-                rows[widget.get_title()] = widget
-            child = widget.get_first_child()
-            while child is not None:
-                stack.append(child)
-                child = child.get_next_sibling()
-        self.assertEqual(rows["Variant"].values, ["", "intl"])
-        self.assertEqual(rows["Variant"].get_selected(), 1)
-        rows["Layout"].set_selected(1)
+            group = module.SettingsWindow.page_keyboard(window)
+        layout_row, variant_row = group.rows[0], group.rows[1]
+        self.assertEqual((layout_row.title, variant_row.title), ("Layout", "Variant"))
+        self.assertEqual(variant_row.values, ["", "intl"])
+        self.assertEqual(variant_row.selected, 1)
+        layout_row.on_change("gb")
         self.assertIn(("keyboard_layout", "gb"), saved)
         self.assertIn(("keyboard_variant", ""), saved)
-        self.assertEqual(rows["Variant"].values, ["", "colemak"])
-        self.assertEqual(rows["Variant"].get_selected(), 0)
+        self.assertEqual(variant_row.values, ["", "colemak"])
+        self.assertEqual(variant_row.labels, ["Default", "GB Colemak"])
+        self.assertEqual(variant_row.selected, 0)
 
     def test_data_dir_and_app_command(self):
         with mock.patch.dict(os.environ, {"XDG_DATA_HOME": "/xdg"}):
