@@ -643,10 +643,16 @@ class IpcSend(unittest.TestCase):
         path = os.path.join(runtime, "tessera-wayland-0.sock")
         heard = []
 
+        listening = threading.Event()
+
         def serve():
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
                 server.bind(path)
                 server.listen(1)
+                # The socket file appears at bind(), before listen(): a
+                # client who connects in between is refused, which is how
+                # this flaked against a parallel CI run's timing.
+                listening.set()
                 conn, _addr = server.accept()
                 with conn:
                     heard.append(conn.recv(4096))
@@ -657,6 +663,8 @@ class IpcSend(unittest.TestCase):
 
         thread = threading.Thread(target=serve, daemon=True)
         thread.start()
+        self.assertTrue(listening.wait(timeout=5),
+                        "the fake desktop never started listening")
         env = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime,
                                            "WAYLAND_DISPLAY": "wayland-0"})
         env.start()
@@ -694,12 +702,14 @@ class EventStreamWhenTheDesktopDiesAtOnce(unittest.TestCase):
         path = os.path.join(runtime, "tessera-wayland-0.sock")
         stop = threading.Event()
         self.addCleanup(stop.set)
+        listening = threading.Event()
 
         def serve():
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
                 server.settimeout(0.2)
                 server.bind(path)
                 server.listen(8)
+                listening.set()
                 while not stop.is_set():
                     try:
                         conn, _addr = server.accept()
@@ -708,11 +718,8 @@ class EventStreamWhenTheDesktopDiesAtOnce(unittest.TestCase):
                     conn.close()  # gone before anything is read
 
         threading.Thread(target=serve, daemon=True).start()
-        for _ in range(100):
-            if os.path.exists(path):
-                break
-            time.sleep(0.05)
-        self.assertTrue(os.path.exists(path), "the hanging-up server never bound")
+        self.assertTrue(listening.wait(timeout=5),
+                        "the hanging-up server never started listening")
         env = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime,
                                            "WAYLAND_DISPLAY": "wayland-0"})
         env.start()
