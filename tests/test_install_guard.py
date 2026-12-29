@@ -3,9 +3,11 @@
 `install.sh` refuses to install anything with root rights out of a folder other
 people can write to - which is right, but it is also the kind of rule that can
 stop a person updating for no reason they can act on. So the folder is fixed
-when it belongs to us, and only refused when it cannot be. That, and the notice
-shown when the folder holds the version that is already installed, are checked
-here.
+when it belongs to us - including a stray file inside it that belongs to
+someone else, taken back with the sudo the installer already asked for - and
+only refused when even that cannot make the folder ours alone. That, and the
+notice shown when the folder holds the version that is already installed, are
+checked here.
 
 The block is lifted out of `install.sh` and run on its own, so the words that
 are tested are the words that ship. It needs only /bin/sh.
@@ -52,6 +54,7 @@ def trust_checks():
     end = text.index(END, start)
     block = text[start:end]
     assert "chmod -R go-w" in block, "the trust checks no longer fix what they find"
+    assert "-exec sudo chown" in block, "stray files are no longer taken back"
     assert "INSTALLED_VERSION" in block, "the trust checks lost the version notice"
     return block
 
@@ -69,7 +72,8 @@ class Trust(unittest.TestCase):
         self.script.chmod(0o755)
 
     def install(self, mode=0o755, version="1.7.1", installed=None, update=False,
-                installed_commit=None, folder_commit=None):
+                installed_commit=None, folder_commit=None, path_prefix=None,
+                extra_env=None):
         """Runs the checks against a folder with the given permissions, and
         returns its exit status and everything it printed."""
         self.folder.chmod(mode)
@@ -84,8 +88,12 @@ class Trust(unittest.TestCase):
             note.unlink(missing_ok=True)
         else:
             note.write_text(f"commit={installed_commit}\n", encoding="utf-8")
-        env = {"MODE": "update" if update else "install",
-               "PATH": "/usr/bin:/bin:/usr/local/bin"}
+        path = "/usr/bin:/bin:/usr/local/bin"
+        if path_prefix is not None:
+            path = f"{path_prefix}:{path}"
+        env = {"MODE": "update" if update else "install", "PATH": path}
+        if extra_env:
+            env.update(extra_env)
         if folder_commit is not None:
             # What install.sh works out from git, said here instead: the folder
             # under test is not a checkout.
@@ -156,6 +164,96 @@ class Trust(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertNotIn("yours alone", out, out)
         self.assertTrue((inside / "link").is_symlink(), out)
+
+    def fake_tools(self):
+        """Stand-ins for sudo and chmod, put first on the PATH.
+
+        A test cannot hand a file to another account, so what is checked is
+        the asking: the plain repair is made to fail (`FAKE_CHMOD_FAIL`), and
+        the stand-in sudo does the real work with the real commands while
+        writing down what it was asked for. With `FAKE_SUDO_FAIL` it refuses,
+        the way sudo does when the password will not do.
+        """
+        bin_dir = pathlib.Path(self.base.name, "bin")
+        bin_dir.mkdir(exist_ok=True)
+        sudo = bin_dir / "sudo"
+        sudo.write_text(
+            "#!/bin/sh\n"
+            "printf 'sudo %s\\n' \"$*\" >>\"$SUDO_LOG\"\n"
+            "if [ \"${FAKE_SUDO_FAIL:-}\" = \"1\" ]; then exit 1; fi\n"
+            "command_name=\"$1\"; shift\n"
+            "exec \"/usr/bin/$command_name\" \"$@\"\n", encoding="utf-8")
+        chmod = bin_dir / "chmod"
+        chmod.write_text(
+            "#!/bin/sh\n"
+            "if [ \"${FAKE_CHMOD_FAIL:-}\" = \"1\" ] && [ \"$1\" = \"-R\" ]; then exit 1; fi\n"
+            "exec /usr/bin/chmod \"$@\"\n", encoding="utf-8")
+        sudo.chmod(0o755)
+        chmod.chmod(0o755)
+        return bin_dir
+
+    def stray_file(self):
+        inside = self.folder / "compositor" / "build" / "meson-logs"
+        inside.mkdir(parents=True)
+        log = inside / "install-log.txt"
+        log.write_text("a build log\n", encoding="utf-8")
+        log.chmod(0o666)
+        return log
+
+    def test_a_stray_file_is_taken_back_with_sudo(self):
+        """One file inside our own folder can belong to someone else - a
+        build log written with root rights is the usual case - and then the
+        plain repair cannot touch it, so the update used to stop and ask a
+        person to run the fix by hand. The files that failed the check are
+        taken back with the sudo already asked for, named one by one, and
+        the install carries on."""
+        log = self.stray_file()
+        calls_log = pathlib.Path(self.base.name, "sudo.log")
+        env = {"SUDO_LOG": str(calls_log), "FAKE_CHMOD_FAIL": "1"}
+        code, out = self.install(path_prefix=str(self.fake_tools()), extra_env=env)
+        self.assertEqual(code, 0, out)
+        self.assertIn("belonged to someone else; they are yours now", out, out)
+        self.assertIn("yours alone now", out, out)
+        self.assertEqual(log.stat().st_mode & 0o777, 0o644, out)
+        calls = calls_log.read_text(encoding="utf-8")
+        self.assertIn("sudo chown ", calls, calls)
+        self.assertIn(str(log), calls, calls)
+        self.assertLess(calls.index("sudo chown"), calls.index("sudo chmod go-w"), calls)
+
+    def test_a_stray_file_that_cannot_be_taken_back_still_stops_the_install(self):
+        """When even sudo cannot make the folder ours alone, the refusal is
+        the old one, with the files named and the remedy spelled out:
+        carrying on would install with root rights out of a folder another
+        account can change."""
+        log = self.stray_file()
+        calls_log = pathlib.Path(self.base.name, "sudo.log")
+        env = {"SUDO_LOG": str(calls_log), "FAKE_CHMOD_FAIL": "1",
+               "FAKE_SUDO_FAIL": "1"}
+        code, out = self.install(path_prefix=str(self.fake_tools()), extra_env=env)
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("Other people can change these files", out, out)
+        self.assertIn(str(log), out, out)
+        self.assertIn("sudo chown -R", out, out)
+        self.assertEqual(log.stat().st_mode & 0o777, 0o666, out)
+
+    def test_a_folder_belonging_to_someone_else_is_still_refused(self):
+        """Taking stray files back stops at the folder itself: the tree
+        under a folder that is not ours is not ours to claim, so that case
+        is still the hard stop it always was. The owner is said by a
+        stand-in stat, the way the stray file's owner was said by a
+        stand-in sudo above."""
+        bin_dir = pathlib.Path(self.base.name, "ownerbin")
+        bin_dir.mkdir()
+        stat = bin_dir / "stat"
+        stat.write_text(
+            "#!/bin/sh\n"
+            "case \" $* \" in *\" %U \"*) printf 'someoneelse\\n';; "
+            "*) exec /usr/bin/stat \"$@\";; esac\n", encoding="utf-8")
+        stat.chmod(0o755)
+        code, out = self.install(path_prefix=str(bin_dir))
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("belongs to someoneelse, not to", out, out)
+        self.assertIn("sudo chown -R", out, out)
 
     def test_the_notice_when_nothing_new_arrived(self):
         """The one way an update can look like it worked and change nothing."""

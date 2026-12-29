@@ -90,6 +90,27 @@ if [ -n "$MODE_BAD" ]; then
 	fi
 	MODE_BAD="$(open_to_others)"
 	if [ -n "$MODE_BAD" ]; then
+		# Taking the write bit off was not enough. The usual reason is one
+		# stray file that belongs to someone else - a build log written with
+		# root rights will do it - where even a private file still counts
+		# against the folder until it is ours, and our own chmod cannot touch
+		# it. Those files, and only those, are taken back with the sudo asked
+		# for at the start, acting on the files that failed the check rather
+		# than on the whole tree. The folder itself belonging to someone else
+		# still stops the install above: that is not a stray file, and what is
+		# under it is not ours to claim.
+		find "$SRC" \( -type f -o -type d \) \
+			\( -perm /g+w,o+w -o \( ! -user "$ME" ! -user root \) \) \
+			-exec sudo chown "$ME" {} + 2>/dev/null || true
+		find "$SRC" \( -type f -o -type d \) \
+			\( -perm /g+w,o+w -o \( ! -user "$ME" ! -user root \) \) \
+			-exec sudo chmod go-w {} + 2>/dev/null || true
+		MODE_BAD="$(open_to_others)"
+		if [ -z "$MODE_BAD" ]; then
+			warn "  A few files in the Tessera folder belonged to someone else; they are yours now."
+		fi
+	fi
+	if [ -n "$MODE_BAD" ]; then
 		fail "Other people can change these files in the Tessera folder ($SRC):
 $(printf '%s\n' "$MODE_BAD" | sed -n '1,5s/^/    /p')
 Tessera installs from that folder with root rights, so they could decide what
