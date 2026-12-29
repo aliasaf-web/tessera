@@ -20,7 +20,8 @@ gi.require_version("GdkPixbuf", "2.0")
 
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
-from . import __version__, ipc, read_provenance, services  # noqa: E402
+from . import __version__, ipc, read_changelog, read_provenance, services  # noqa: E402
+from . import whats_new_text  # noqa: E402
 from .terminal import terminal_command  # noqa: E402
 from .displays import Revert, same_choice  # noqa: E402
 from .theme import ACCENTS, read_config, write_config_value  # noqa: E402
@@ -901,7 +902,40 @@ class SettingsWindow(Adw.ApplicationWindow):
         button.connect("clicked", lambda _b: self.run_update())
         row.add_suffix(button)
         update.add(row)
+
+        whats_new = Adw.ActionRow(title="What is new",
+                                  subtitle="Changes in the newest version")
+        show = Gtk.Button(label="Show")
+        show.set_valign(Gtk.Align.CENTER)
+        show.connect("clicked", lambda _b: self.show_whats_new())
+        whats_new.add_suffix(show)
+        update.add(whats_new)
         return self.page_with(group, update)
+
+    def show_whats_new(self):
+        text = whats_new_text(read_changelog())
+        if not text:
+            self.toast("No changelog was installed with this build.")
+            return
+        label = Gtk.Label(label=text)
+        label.set_wrap(True)
+        label.set_xalign(0)
+        label.set_selectable(True)
+        label.set_margin_top(18)
+        label.set_margin_bottom(18)
+        label.set_margin_start(18)
+        label.set_margin_end(18)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_propagate_natural_height(True)
+        scroller.set_max_content_height(520)
+        scroller.set_child(label)
+        # Kept on self so the window is not collected while it is open.
+        self.whats_new_window = Gtk.Window(title="What is new")
+        self.whats_new_window.set_transient_for(self)
+        self.whats_new_window.set_default_size(560, 420)
+        self.whats_new_window.set_child(scroller)
+        self.whats_new_window.present()
 
     def run_update(self):
         script = ("tessera-update; echo; printf 'Press Enter to close this window. '; read _")

@@ -24,6 +24,9 @@ git history (`git log --oneline`).
   and touchpad scrolling (1 is normal, 0.4 is slower), in the config file
   and as a slider in Settings → Touchpad. Slowing the wheel used to mean
   editing `input.c` by hand — which then stopped Update from running.
+- **Settings → About can show what is new.** A "What is new" button there
+  opens the newest section of the changelog in plain words, from the
+  `CHANGELOG.md` the installer now puts beside `VERSION`.
 
 ### Changed
 
