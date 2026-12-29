@@ -35,11 +35,6 @@ git history (`git log --oneline`).
   now a Variant list (Default, International, Dvorak and the rest the
   system knows). Changing the layout puts the variant back to Default,
   since a variant belongs to one layout.
-- **The launcher remembers what you copied.** Under the apps there is a
-  Recent copies list: click one (or search for it and press Enter) to
-  put it back on the clipboard. Only text is kept, at most fifty
-  copies, in a private file on this computer — and the list is empty
-  until you copy something.
 - **The battery warns twice on the way down.** At 20% a gentle note
   says the battery is getting low (and about how long is left), and
   the urgent one at 10% is unchanged. Each is shown once per
