@@ -20,7 +20,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 for _name in ("LD_PRELOAD", "PYTHONPATH"):
     os.environ.pop(_name, None)
 
-from . import ipc, services  # noqa: E402
+from . import clipboard, ipc, services  # noqa: E402
 from .bar import Bar  # noqa: E402
 from .help import Help  # noqa: E402
 from .launcher import Launcher  # noqa: E402
@@ -74,6 +74,9 @@ class Shell:
 
         self.notifications = Notifications(self)
         self.launcher = Launcher(self)
+        # Copies are remembered from now on, for the launcher's
+        # Recent copies list. Absent wl-clipboard this does nothing.
+        clipboard.start_watcher()
         self.quick_settings = QuickSettings(self)
         self.osd = Osd(self)
         self.help = Help(self)
