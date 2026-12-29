@@ -207,7 +207,8 @@ class Shell:
             if self._welcome_pending and not event.get("locked"):
                 self._welcome_pending = False
                 GLib.timeout_add(800, lambda: (self.help.show(self.current_monitor()), False)[1])
-            if event.get("night_light") != previous.get("night_light"):
+            if event.get("night_light") != previous.get("night_light") or \
+                    event.get("keep_awake") != previous.get("keep_awake"):
                 self.quick_settings.update_theme()
         elif kind == "reload":
             self.reload()

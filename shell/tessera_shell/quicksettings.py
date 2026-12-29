@@ -167,12 +167,14 @@ class QuickSettings:
         self.dnd_tile = Tile("notifications-disabled-symbolic", "Do not disturb", self.toggle_dnd)
         self.shot_tile = Tile("camera-photo-symbolic", "Screenshot", self.take_screenshot)
         self.shot_tile.set(False, "Whole screen")
+        self.awake_tile = Tile("video-display-symbolic", "Keep awake", self.toggle_awake)
         grid.attach(self.wifi_tile.box, 0, 0, 1, 1)
         grid.attach(self.bt_tile.box, 1, 0, 1, 1)
         grid.attach(self.dark_tile.box, 0, 1, 1, 1)
         grid.attach(self.night_tile.box, 1, 1, 1, 1)
         grid.attach(self.dnd_tile.box, 0, 2, 1, 1)
         grid.attach(self.shot_tile.box, 1, 2, 1, 1)
+        grid.attach(self.awake_tile.box, 0, 3, 1, 1)
         page.append(grid)
 
         self.volume = SliderRow("audio-volume-high-symbolic",
@@ -291,6 +293,11 @@ class QuickSettings:
     def toggle_night(self):
         ipc.send_async("night-light", "toggle")
 
+    def toggle_awake(self):
+        # The desktop holds the state and says so in its next state note,
+        # which is what lights this tile - the same way Night light works.
+        ipc.send_async("keep-awake", "toggle")
+
     def take_screenshot(self):
         self.hide()
         self.shell.screenshot()
@@ -320,6 +327,8 @@ class QuickSettings:
         self.dnd_tile.set(dnd, "On" if dnd else "Off")
         night = bool(self.shell.state.get("night_light"))
         self.night_tile.set(night, "On" if night else "Off")
+        awake = bool(self.shell.state.get("keep_awake"))
+        self.awake_tile.set(awake, "On" if awake else "Off")
 
     def place(self):
         """Sit just above the bar, which is smaller on small screens."""
