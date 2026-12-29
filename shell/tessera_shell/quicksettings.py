@@ -251,7 +251,7 @@ class QuickSettings:
                            css="flat", on_click=self.sleep))
         for icon_name, text, confirm, action in (
                 ("system-log-out-symbolic", "Log out", "Really log out?",
-                 lambda: ipc.send("logout")),
+                 lambda: ipc.send_async("logout")),
                 ("system-reboot-symbolic", "Restart", "Really restart?",
                  services.reboot),
                 ("system-shutdown-symbolic", "Shut down", "Really shut down?",
@@ -286,10 +286,10 @@ class QuickSettings:
     def toggle_dark(self):
         # The reload that follows recolours everything, this panel included.
         write_config_value("theme", "light" if self.shell.theme.dark else "dark")
-        ipc.send("reload")
+        ipc.send_async("reload")
 
     def toggle_night(self):
-        ipc.send("night-light", "toggle")
+        ipc.send_async("night-light", "toggle")
 
     def take_screenshot(self):
         self.hide()
@@ -306,7 +306,7 @@ class QuickSettings:
 
     def lock(self):
         self.hide()
-        ipc.send("lock")
+        ipc.send_async("lock")
 
     def sleep(self):
         self.hide()

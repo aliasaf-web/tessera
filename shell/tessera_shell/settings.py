@@ -306,10 +306,13 @@ class SettingsWindow(Adw.ApplicationWindow):
 
     def _apply(self):
         self.reload_source = None
-        if ipc.send("reload") is None:
+        ipc.send_async("reload", done=self._applied)
+        return False
+
+    def _applied(self, reply):
+        if reply is None:
             self.toast("Saved. It will take effect next time you log in.")
         self.apply_style()
-        return False
 
     @staticmethod
     def add_swatch_styles():
@@ -500,6 +503,9 @@ class SettingsWindow(Adw.ApplicationWindow):
     # --------------------------------------------------------------- Display
 
     def page_display(self):
+        # The one reply Settings waits for: the page below is built from
+        # it, and a live desktop answers at once. Every other command in
+        # the shell is send_async and does not wait.
         outputs = (ipc.send("outputs") or {}).get("outputs", [])
         groups = []
         main = next((o for o in outputs if o["main"]), None)
@@ -752,7 +758,7 @@ class SettingsWindow(Adw.ApplicationWindow):
                                   subtitle="All the keys and touchpad swipes Tessera understands")
         show = Gtk.Button(label="Show")
         show.set_valign(Gtk.Align.CENTER)
-        show.connect("clicked", lambda _b: ipc.send("help"))
+        show.connect("clicked", lambda _b: ipc.send_async("help"))
         shortcuts.add_suffix(show)
         group.add(shortcuts)
         return self.page_with(group)

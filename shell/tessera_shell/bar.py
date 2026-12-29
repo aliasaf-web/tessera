@@ -169,9 +169,9 @@ class Bar:
         """Changes the workspace of this bar's own screen."""
         screen = self.monitor.get_connector()
         if screen:
-            ipc.send("workspace", which, screen)
+            ipc.send_async("workspace", which, screen)
         else:
-            ipc.send("workspace", which)
+            ipc.send_async("workspace", which)
 
     def _own_screen(self, state):
         """This screen's part of the state; the screen in use's if this one

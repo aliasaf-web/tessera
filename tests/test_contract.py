@@ -192,7 +192,7 @@ class Commands(unittest.TestCase):
         self.assertIn("removed", branch)
 
     def test_the_bar_only_sends_commands_that_exist(self):
-        """`ipc.send("night-light", ...)` with a typo answers `unknown command`
+        """`ipc.send_async("night-light", ...)` with a typo answers `unknown command`
         and the bar carries on as if it had worked."""
         sent = set()
         for path in SHELL_DIR.glob("*.py"):
@@ -200,7 +200,7 @@ class Commands(unittest.TestCase):
                 if not isinstance(node, ast.Call) or not node.args:
                     continue
                 func = node.func
-                if isinstance(func, ast.Attribute) and func.attr == "send":
+                if isinstance(func, ast.Attribute) and func.attr in ("send", "send_async"):
                     first = node.args[0]
                     if isinstance(first, ast.Constant) and isinstance(first.value, str):
                         sent.add(first.value)

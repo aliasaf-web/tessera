@@ -3,6 +3,7 @@
 import json
 import os
 import socket
+import threading
 
 from gi.repository import Gio, GLib
 
@@ -72,6 +73,28 @@ def send(*words):
             return json.loads(reply) if reply else None
     except (OSError, ValueError):
         return None
+
+
+def send_async(*words, done=None):
+    """send(), without holding the interface thread.
+
+    The blocking part runs on a thread of its own; what comes back is
+    handed to `done(reply)` on the main loop (through GLib.idle_add),
+    so a callback may touch widgets. With no `done` this is simply
+    fire-and-forget: the command goes, the interface does not wait,
+    and a desktop that never answers costs one thread for a second,
+    not a frozen bar. Interface code should use this; send() itself
+    stays for callers that need the reply before they can carry on
+    (and for threads already off the interface thread)."""
+    def work():
+        try:
+            reply = send(*words)
+        except Exception:  # a thread must always deliver an answer
+            reply = None
+        if done is not None:
+            GLib.idle_add(done, reply)
+
+    threading.Thread(target=work, daemon=True).start()
 
 
 class EventStream:
