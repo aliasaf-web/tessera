@@ -135,7 +135,10 @@ class EventStream:
             self._drop_connection()
             GLib.timeout_add_seconds(1, self._retry)
             return
-        self.misses = 0
+        # No reset of misses here: a desktop that accepts and hangs up at
+        # once takes the write happily and is gone by the first read, so
+        # counting that as "back" would retry it forever. A line actually
+        # read is the proof of life that resets the count (see _on_line).
         self.stream = Gio.DataInputStream.new(conn.get_input_stream())
         self.cancellable = Gio.Cancellable()
         self._read()
