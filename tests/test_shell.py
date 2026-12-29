@@ -683,7 +683,10 @@ class EventStreamWhenTheDesktopDiesAtOnce(unittest.TestCase):
     """A desktop that accepts the connection and dies before reading the
     subscribe line must be a retry like any other miss - the failing write
     used to escape _connect, kill the retry timer, and leave the shell
-    running screenless (see AShellWithoutItsDesktop)."""
+    running screenless (see AShellWithoutItsDesktop). And it must count
+    toward giving up: a write that lands in a closing socket "succeeds",
+    so only a line actually read may reset the miss count, or a desktop
+    that only ever hangs up would be retried forever."""
 
     def test_it_gives_up_when_every_answer_is_a_hangup(self):
         runtime = tempfile.mkdtemp(prefix="tessera-ipc-race-")
