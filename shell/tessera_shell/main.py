@@ -105,6 +105,7 @@ class Shell:
                 "socket. Logging in the usual way (from the login screen) sets "
                 "one up; so does XDG_RUNTIME_DIR.")
         self._low_battery_warned = False
+        self._battery_warned_at_20 = False
         self.battery.connect(self._check_battery)
 
         # The welcome screen waits until the desktop is unlocked.
@@ -368,12 +369,27 @@ class Shell:
         bat = self.battery
         if not bat.present:
             return
+        # Two warnings on the way down: a gentle one at twenty percent,
+        # and the urgent one at ten. Each is said once per discharge,
+        # and re-arms only after the battery has been some way back up
+        # (or charging), so a charge hovering near a line cannot nag.
         if not bat.charging and bat.percent <= 10 and not self._low_battery_warned:
             self._low_battery_warned = True
+            self._battery_warned_at_20 = True
             self.notifications.show("Battery", 0, "battery-caution-symbolic", "Battery is low",
                                     f"{bat.percent}% left. Plug in your charger soon.",
                                     [], {"urgency": 2}, 0)
-        elif bat.charging or bat.percent > 15:
+        elif not bat.charging and bat.percent <= 20 and not self._battery_warned_at_20:
+            self._battery_warned_at_20 = True
+            body = f"{bat.percent}% left."
+            if bat.time_to_empty:
+                body += f" About {services.format_duration(bat.time_to_empty)} left."
+            self.notifications.show("Battery", 0, "battery-low-symbolic",
+                                    "Battery is getting low", body,
+                                    [], {"urgency": 1}, 0)
+        if bat.charging or bat.percent > 25:
+            self._battery_warned_at_20 = False
+        if bat.charging or bat.percent > 15:
             self._low_battery_warned = False
 
 
