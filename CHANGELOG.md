@@ -103,6 +103,13 @@ git history (`git log --oneline`).
 - **The shell reconnects by itself if the desktop restarts while it is
   reconnecting.** It used to be able to stay disconnected, with the bar
   frozen, until the shell was restarted by hand.
+- **An update fixes a stray file that belongs to someone else instead of
+  stopping.** One build log written with root rights inside your own
+  Tessera folder made the checker's plain repair fail, and the update
+  ended by asking you to run `sudo chown` by hand. Those few files are
+  now taken back with the sudo the installer already asked for, and the
+  update carries on. A folder that itself belongs to someone else is
+  still refused.
 
 ## 1.8.0 (29 November 2026)
 
