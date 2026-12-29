@@ -49,6 +49,7 @@ struct ts_config {
 	bool tap_to_click;
 	bool natural_scroll;
 	double pointer_speed;  /* -1 (slow) to 1 (fast) */
+	double scroll_speed;   /* multiplier on scrolling; 1 is normal */
 	bool gestures;         /* three-finger swipes */
 	bool swipe_reversed;
 	bool animations;

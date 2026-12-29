@@ -705,6 +705,14 @@ class SettingsWindow(Adw.ApplicationWindow):
         touchpad.add(self.slider("Pointer speed", None, -1, 1, 0.1, speed,
                                  lambda v: self.save("pointer_speed", f"{v:.1f}"),
                                  [(-1, "Slow"), (0, None), (1, "Fast")]))
+        try:
+            scroll = float(self.cfg.get("scroll_speed", "1"))
+        except ValueError:
+            scroll = 1.0
+        touchpad.add(self.slider("Scroll speed", None, 0.1, 2, 0.1,
+                                 min(2.0, max(0.1, scroll)),
+                                 lambda v: self.save("scroll_speed", f"{v:.1f}"),
+                                 [(0.1, "Slow"), (1, "Normal"), (2, "Fast")]))
 
         gestures = Adw.PreferencesGroup(
             title="Three-finger swipes",

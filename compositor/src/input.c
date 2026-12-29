@@ -1205,8 +1205,12 @@ static void cursor_axis(struct wl_listener *listener, void *data) {
 	if (server->locked) {
 		return;
 	}
+	/* The scroll speed setting multiplies both kinds of step: discrete
+	 * wheel clicks and smooth touchpad motion. 1 is normal. */
+	double scroll = server->config.scroll_speed;
 	wlr_seat_pointer_notify_axis(server->seat, event->time_msec, event->orientation,
-		event->delta, event->delta_discrete, event->source, event->relative_direction);
+		event->delta * scroll, event->delta_discrete * scroll,
+		event->source, event->relative_direction);
 }
 
 static void cursor_frame(struct wl_listener *listener, void *data) {

@@ -20,6 +20,10 @@ git history (`git log --oneline`).
   If `/etc/network/interfaces.d/` holds a file that defines a network
   interface, it says which one, because such a file may stop NetworkManager
   from managing that interface.
+- **Scroll speed is a setting now.** `scroll_speed` multiplies mouse-wheel
+  and touchpad scrolling (1 is normal, 0.4 is slower), in the config file
+  and as a slider in Settings → Touchpad. Slowing the wheel used to mean
+  editing `input.c` by hand — which then stopped Update from running.
 
 ### Changed
 

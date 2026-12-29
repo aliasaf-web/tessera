@@ -339,6 +339,8 @@ void config_read_file(struct ts_config *c, const char *path) {
 			c->natural_scroll = parse_bool(val);
 		} else if (strcmp(key, "pointer_speed") == 0) {
 			c->pointer_speed = parse_double(val);
+		} else if (strcmp(key, "scroll_speed") == 0) {
+			c->scroll_speed = parse_double(val);
 		} else if (strcmp(key, "gestures") == 0) {
 			c->gestures = parse_bool(val);
 		} else if (strcmp(key, "swipe_direction") == 0) {
@@ -391,6 +393,7 @@ void config_defaults(struct ts_config *c) {
 	c->tap_to_click = true;
 	c->natural_scroll = false;
 	c->pointer_speed = 0;
+	c->scroll_speed = 1;
 	c->gestures = true;
 	c->swipe_reversed = false;
 	c->animations = true;
@@ -432,6 +435,18 @@ void config_limit(struct ts_config *c) {
 		c->pointer_speed = -1;
 	} else if (c->pointer_speed > 1) {
 		c->pointer_speed = 1;
+	}
+	/* Scroll speed multiplies every wheel and touchpad step. 1 is
+	 * normal; a value that is not a number, 0 or negative all read as
+	 * 0 through parse_double and land here, and comparing this way
+	 * round keeps a NaN out (NaN is not > 0). Anything still outside
+	 * the range is clamped to it. */
+	if (!(c->scroll_speed > 0)) {
+		c->scroll_speed = 1;
+	} else if (c->scroll_speed < 0.1) {
+		c->scroll_speed = 0.1;
+	} else if (c->scroll_speed > 3) {
+		c->scroll_speed = 3;
 	}
 	/* Written so that 0 (automatic) and anything that is not a number at all
 	 * both come out as 0, which is how "work it out from the screen" is

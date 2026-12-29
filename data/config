@@ -46,6 +46,8 @@ night_light_temperature=4000
 tap_to_click=true
 natural_scroll=false
 pointer_speed=0
+# Scrolling speed for the mouse wheel and the touchpad: 1 is normal, 0.4 slower.
+scroll_speed=1
 gestures=true
 swipe_direction=natural
 
