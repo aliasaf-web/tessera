@@ -47,6 +47,8 @@ if [ -d .git ]; then
 		echo
 		echo "This copy of Tessera is not on a branch (it is detached), so it was"
 		echo "not updated. Nothing was changed or installed."
+		echo "A normal copy is on the main branch. If this copy is only for"
+		echo "updating, type: cd $src && git checkout main"
 		exit 1
 	fi
 	if ! git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
@@ -56,11 +58,32 @@ if [ -d .git ]; then
 		echo "    cd $src && git branch -vv"
 		exit 1
 	fi
-	if ! git diff --quiet || ! git diff --cached --quiet; then
+	unstaged=$(git diff --name-only)
+	staged=$(git diff --cached --name-only)
+	if [ -n "$unstaged" ] || [ -n "$staged" ]; then
 		echo
 		echo "This folder has uncommitted changes, so it was not updated."
-		echo "Nothing was changed or installed. Have a look at what they are:"
-		echo "    cd $src && git status -sb"
+		echo "Nothing was changed or installed."
+		if [ -n "$unstaged" ]; then
+			echo
+			echo "Changed files:"
+			printf '%s\n' "$unstaged" | sed 's/^/    /'
+		fi
+		if [ -n "$staged" ]; then
+			echo
+			echo "Changed files saved and ready (staged):"
+			printf '%s\n' "$staged" | sed 's/^/    /'
+		fi
+		echo
+		echo "If you do not need these changes, put the files back to the original:"
+		if [ -n "$staged" ]; then
+			echo "    cd $src && git restore --staged ."
+		fi
+		echo "    cd $src && git checkout -- ."
+		echo
+		echo "Then click Update again."
+		echo "If you need to keep the changes, save them first with 'git stash',"
+		echo "run Update, then bring them back with 'git stash pop'."
 		exit 1
 	fi
 	if ! git pull --ff-only; then
