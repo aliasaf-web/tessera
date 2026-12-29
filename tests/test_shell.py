@@ -891,6 +891,89 @@ class GapsAndMetrics(unittest.TestCase):
 
 
 @needs_gtk
+class BatteryWarnings(unittest.TestCase):
+    """Two warnings on the way down: a gentle one at twenty percent,
+    the urgent one at ten - each once per discharge, and only while
+    actually running down."""
+
+    def make_shell(self, percent, charging=False, present=True, time_to_empty=0):
+        module = shell_module("main")
+        shell = module.Shell.__new__(module.Shell)
+        shell.battery = types.SimpleNamespace(present=present, charging=charging,
+                                              percent=percent,
+                                              time_to_empty=time_to_empty)
+        shell.notifications = types.SimpleNamespace(show=mock.Mock())
+        shell._low_battery_warned = False
+        shell._battery_warned_at_20 = False
+        return module, shell
+
+    def shown(self, shell):
+        """(title, urgency) of every note shown so far."""
+        return [(call[0][3], call[0][6]["urgency"])
+                for call in shell.notifications.show.call_args_list]
+
+    def test_gentle_at_twenty_urgent_at_ten(self):
+        _module, shell = self.make_shell(20)
+        shell._check_battery()
+        self.assertEqual(self.shown(shell), [("Battery is getting low", 1)])
+        shell._check_battery()
+        shell.battery.percent = 15
+        shell._check_battery()
+        self.assertEqual(len(self.shown(shell)), 1)
+        shell.battery.percent = 10
+        shell._check_battery()
+        self.assertEqual(self.shown(shell),
+                         [("Battery is getting low", 1), ("Battery is low", 2)])
+        shell._check_battery()
+        self.assertEqual(len(self.shown(shell)), 2)
+
+    def test_starting_below_ten_shows_only_the_urgent_one(self):
+        _module, shell = self.make_shell(8)
+        shell._check_battery()
+        self.assertEqual(self.shown(shell), [("Battery is low", 2)])
+        shell.battery.percent = 18
+        shell._check_battery()
+        self.assertEqual(len(self.shown(shell)), 1)
+
+    def test_each_warning_rearms_only_after_a_real_recovery(self):
+        _module, shell = self.make_shell(20)
+        shell._check_battery()
+        self.assertEqual(len(self.shown(shell)), 1)
+        # Hovering just above the line is not a recovery.
+        shell.battery.percent = 24
+        shell._check_battery()
+        shell.battery.percent = 20
+        shell._check_battery()
+        self.assertEqual(len(self.shown(shell)), 1)
+        # A proper charge re-arms both.
+        shell.battery.percent = 26
+        shell._check_battery()
+        shell.battery.percent = 20
+        shell._check_battery()
+        self.assertEqual(len(self.shown(shell)), 2)
+        shell.battery.charging = True
+        shell._check_battery()
+        shell.battery.charging = False
+        shell.battery.percent = 10
+        shell._check_battery()
+        self.assertEqual(self.shown(shell)[-1], ("Battery is low", 2))
+
+    def test_never_while_charging_or_absent(self):
+        _module, shell = self.make_shell(5, charging=True)
+        shell._check_battery()
+        _module, shell = self.make_shell(5, present=False)
+        shell._check_battery()
+        self.assertEqual(shell.notifications.show.call_count, 0)
+
+    def test_the_gentle_one_says_how_long_is_left(self):
+        module, shell = self.make_shell(18, time_to_empty=5400)
+        shell._check_battery()
+        body = shell.notifications.show.call_args[0][4]
+        self.assertIn("18%", body)
+        self.assertIn(module.services.format_duration(5400), body)
+
+
+@needs_gtk
 class IpcSend(unittest.TestCase):
     """A command to the desktop and back, against a socket that only just
     behaves like one: send() waits on the interface thread, so a desktop

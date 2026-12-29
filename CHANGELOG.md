@@ -40,6 +40,10 @@ git history (`git log --oneline`).
   put it back on the clipboard. Only text is kept, at most fifty
   copies, in a private file on this computer — and the list is empty
   until you copy something.
+- **The battery warns twice on the way down.** At 20% a gentle note
+  says the battery is getting low (and about how long is left), and
+  the urgent one at 10% is unchanged. Each is shown once per
+  discharge, and only while running down.
 
 ### Changed
 
