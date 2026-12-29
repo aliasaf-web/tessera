@@ -52,7 +52,7 @@ static int parse_time(const char *v) {
 	return (int)(h * 60 + m);
 }
 
-/* A whole integer, or 0 when the value is not one. Used for gaps and
+/* A whole integer, or 0 when the value is not one. Used for
  * idle minutes, where atof/atoi would accept "12abc" as 12. */
 static long parse_int(const char *v) {
 	if (v == NULL || v[0] == '\0') {
@@ -65,6 +65,26 @@ static long parse_int(const char *v) {
 		return 0;
 	}
 	return n;
+}
+
+/* The gaps setting, with the table the shell mirrors in
+ * tessera_shell/main.py (`gaps_for_config`): unset, empty, not a whole
+ * number, or negative all mean -1 ("follow layout_size", 8 or 14 pixels);
+ * 0 to 64 is used as written, and anything larger is 64. parse_int alone
+ * cannot say this, because it answers 0 for a value that is not a number
+ * as well as for a written 0 - and those two must not be confused, or a
+ * mistyped gaps= would quietly take the gaps away. */
+static int parse_gaps(const char *v) {
+	if (v == NULL || v[0] == '\0') {
+		return -1;
+	}
+	char *end = NULL;
+	errno = 0;
+	long n = strtol(v, &end, 10);
+	if (errno != 0 || end == v || *end != '\0' || n < 0) {
+		return -1;
+	}
+	return n > 64 ? 64 : (int)n;
 }
 
 /* A whole number, or 0 when the value is not one. Used for pointer
@@ -82,6 +102,23 @@ static double parse_double(const char *v) {
 	return n;
 }
 
+/* True when the chunk just read fills the buffer with no newline in it:
+ * the line goes on past the buffer, so the rest of it is still in the file
+ * and must not be read as a setting of its own. The whole over-long line
+ * is skipped rather than half-parsed. The shell's reader skips the same
+ * lines (theme.py `read_config_file`). */
+static bool line_overflowed(FILE *f, const char *line, size_t size) {
+	size_t len = strlen(line);
+	if (len < size - 1 || (len > 0 && line[len - 1] == '\n') || feof(f)) {
+		return false;
+	}
+	int ch;
+	while ((ch = fgetc(f)) != EOF && ch != '\n') {
+		/* throwing the rest of the line away */
+	}
+	return true;
+}
+
 void config_read_keyboard(struct ts_config *c, const char *path) {
 	FILE *f = fopen(path, "r");
 	if (f == NULL) {
@@ -89,6 +126,9 @@ void config_read_keyboard(struct ts_config *c, const char *path) {
 	}
 	char line[512];
 	while (fgets(line, sizeof(line), f)) {
+		if (line_overflowed(f, line, sizeof(line))) {
+			continue;
+		}
 		char *s = trim(line);
 		if (s[0] == '#' || s[0] == '\0') {
 			continue;
@@ -269,6 +309,9 @@ void config_read_file(struct ts_config *c, const char *path) {
 	}
 	char line[1024];
 	while (fgets(line, sizeof(line), f)) {
+		if (line_overflowed(f, line, sizeof(line))) {
+			continue;
+		}
 		char *s = trim(line);
 		if (s[0] == '#' || s[0] == '\0') {
 			continue;
@@ -305,7 +348,7 @@ void config_read_file(struct ts_config *c, const char *path) {
 		} else if (strcmp(key, "scale") == 0) {
 			c->scale = parse_scale(val);
 		} else if (strcmp(key, "gaps") == 0) {
-			c->gaps = val[0] ? (int)parse_int(val) : -1;
+			c->gaps = parse_gaps(val);
 		} else if (strcmp(key, "layout_size") == 0) {
 			copy_str(c->layout_size, sizeof(c->layout_size), val);
 		} else if (strcmp(key, "idle_lock_minutes") == 0) {

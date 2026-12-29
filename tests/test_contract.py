@@ -355,6 +355,38 @@ class LockScreenLimits(unittest.TestCase):
                                 "nobody could get rid of the notice once it appeared")
 
 
+class GapsAgreement(unittest.TestCase):
+    """The gaps value means the same thing on both sides of the socket.
+
+    The window manager reads it in config_file.c and the shell in main.py,
+    and the bar's margins are wrong whenever they disagree - which they
+    did: gaps=-1 was "follow layout_size" in C and clamped to 0 in Python.
+    Both readers now spell the table out (unset, empty, not a number and
+    negative are auto; 0 to 64 as written), and each side's own tests
+    check it against that table: compositor/tests/config_test.c and
+    GapsAndMetrics in tests/test_shell.py. This checks the two spellings
+    stay coupled."""
+
+    def test_both_readers_treat_negative_as_auto(self):
+        parse_gaps = body_of(source(ROOT / "compositor" / "src" / "config_file.c"),
+                             "static int parse_gaps(")
+        self.assertIn("n < 0", parse_gaps)
+        self.assertIn("return -1;", parse_gaps)
+        self.assertIn("n > 64 ? 64", parse_gaps)
+
+        main_py = source(SHELL_DIR / "main.py")
+        start = main_py.index("def gaps_for_config(")
+        body = main_py[start:main_py.index("class Shell:", start)]
+        self.assertIn("if gaps < 0:", body)
+        self.assertIn("return auto", body)
+        self.assertIn("min(64, gaps)", body)
+
+    def test_both_agree_what_auto_is(self):
+        self.assertIn("output_is_compact(output) ? 8 : 14",
+                      source(ROOT / "compositor" / "src" / "config.c"))
+        self.assertIn("8 if compact else 14", source(SHELL_DIR / "main.py"))
+
+
 class Environment(unittest.TestCase):
     """The variables the desktop trusts, and whether the documents agree.
 

@@ -349,9 +349,11 @@ one is why updates compile on your own machine, and it includes `ccache`, so a
 rebuild reuses what the previous one compiled instead of starting from nothing
 - the difference between a couple of minutes and twenty on a small laptop. The
 cache lives in `~/.cache/ccache` (a few hundred MB); `ccache -C` empties it if
-the disk matters more than the speed. Apps that
-come with Tessera are "recommended", so you can remove any of them with
-`sudo apt remove NAME` and updates will leave it removed.
+the disk matters more than the speed. Tessera installs no apps of its own
+beyond the one terminal in that list (`foot`): a browser, a file manager and
+the rest are yours to add, or not. Anything the two packages depend on can
+be removed with `sudo apt remove NAME`; an update installs the same two
+packages again, so a removed dependency comes back with it.
 
 The control command `tessera msg` can switch workspaces, lock the screen and more;
 run it without arguments to see the list.
@@ -382,10 +384,12 @@ ruff check .                                    # the same Python, linted
 python3 tools/update-readme.py --check          # the shortcut tables above
 python3 tools/make-sbom.py --check              # the dependency list
 cppcheck --quiet --inline-suppr --std=c11 --language=c \
-  --enable=warning --error-exitcode=1 \
-  --suppress=uninitvar --suppress=memleak -DTESSERA_VERSION='"'$(cat VERSION)'"' \
-  -Icompositor/src -Ibuild $(pkg-config --cflags-only-I wlroots-0.18) \
-  compositor/src/*.c                           # the desktop's C
+  --enable=warning,portability --error-exitcode=1 \
+  --suppress=uninitvar --suppress=normalCheckLevelMaxBranches --suppress=memleak \
+  -DTESSERA_VERSION='"'$(cat VERSION)'"' \
+  -Icompositor/src -Ibuild \
+  $(pkg-config --cflags-only-I wlroots-0.18 pixman-1 libdrm wayland-server xkbcommon) \
+  $(find compositor/src -name '*.c')           # the desktop's C
 ```
 
 `-t .` is not decoration: it imports the tests as `tests.test_...`, which loads
@@ -398,7 +402,9 @@ checked less than it looks like.
 as well, because the shell's `# noqa` comments are written for it and it is what
 most people already have. `cppcheck` needs wlroots' headers, and the generated
 protocol headers from the build, so it says something about this code only after
-the two lines above have run.
+the two lines above have run. Its three suppressions are the workflow's, for the
+reasons given there: they mute cppcheck's model of wlroots (structs allocated
+with `calloc` and freed by wlroots' signals), not findings in this code.
 
 Most of what `python3 -m unittest` runs needs only Python. Two files go
 further: `tests/test_contract.py` reads the C sources and the Python sources

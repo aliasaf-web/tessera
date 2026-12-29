@@ -19,6 +19,7 @@ wallpaper=none
 # Bar and gaps: auto (compact on small screens), compact or comfortable.
 layout_size=auto
 # Space between windows in pixels; leave unset to follow layout_size.
+# Unset, empty, negative or not-a-number all follow layout_size too.
 # gaps=14
 animations=true
 

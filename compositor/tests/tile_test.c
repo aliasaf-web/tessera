@@ -48,6 +48,48 @@ int main(void) {
 			}
 		}
 	}
+	/* The extremes the settings allow: a 64-pixel gap (the most gaps= can
+	 * write) with more windows than the height holds between them, and an
+	 * area narrower than one gap. No box may come out with a negative or
+	 * zero size, and stacked windows still go downwards in order. Where
+	 * the height can hold them, the gaps shrink and the stack still ends
+	 * exactly at the bottom instead of collapsing to nothing. */
+	{
+		const struct wlr_box areas[] = { { 0, 0, 1920, 1080 }, { 5, 5, 160, 100 },
+			{ 0, 0, 50, 50 } };
+		const int gaps[] = { 64, 12 };
+		for (size_t a = 0; a < sizeof(areas) / sizeof(areas[0]); a++) {
+			for (size_t g = 0; g < sizeof(gaps) / sizeof(gaps[0]); g++) {
+				for (int n = 2; n <= 24; n++) {
+					for (size_t r = 0; r < sizeof(ratios) / sizeof(ratios[0]); r++) {
+						struct wlr_box area = areas[a];
+						int gap = gaps[g];
+						struct wlr_box first = tile_slot(area, gap, ratios[r], n, 0);
+						if (first.width < 0 || first.height <= 0) {
+							fail("the first window keeps a usable size at the extremes", n, 0);
+						}
+						int prev_bottom = area.y;
+						for (int i = 1; i < n; i++) {
+							struct wlr_box b = tile_slot(area, gap, ratios[r], n, i);
+							if (b.width < 0 || b.height <= 0 || b.y < prev_bottom) {
+								fail("no window collapses at the extremes", n, i);
+							}
+							prev_bottom = b.y + b.height;
+							/* When the windows and their (possibly shrunk)
+							 * gaps fit the height, the last one ends at the
+							 * bottom and none starts above the top. */
+							int stack_n = n - 1;
+							if (area.height >= stack_n && i == n - 1 &&
+									b.y + b.height != area.y + area.height) {
+								fail("the shrunken stack still fills the height", n, i);
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
 	/* The slide between workspaces: a window is drawn where its layout put it
 	 * plus where the slide has carried it. A client can commit at any moment
 	 * while that runs, and it used to be drawn at the place it would end up -

@@ -4,54 +4,21 @@
 #include <string.h>
 #include <time.h>
 #include <wlr/util/log.h>
+#include "nightlight_math.h"
 #include "server.h"
 
 /* Night light: warmer colours in the evening by changing each screen's
  * colour curves (gamma). Turning it on or off from quick settings lasts
- * until the schedule next changes, like on phones. */
-
-static void temperature_to_rgb(int kelvin, double *r, double *g, double *b) {
-	double t = kelvin / 100.0;
-	double red, green, blue;
-	if (t <= 66) {
-		red = 255;
-		green = 99.4708025861 * log(t) - 161.1195681661;
-	} else {
-		red = 329.698727446 * pow(t - 60, -0.1332047592);
-		green = 288.1221695283 * pow(t - 60, -0.0755148492);
-	}
-	if (t >= 66) {
-		blue = 255;
-	} else if (t <= 19) {
-		blue = 0;
-	} else {
-		blue = 138.5177312231 * log(t - 10) - 305.0447927307;
-	}
-	*r = fmin(fmax(red, 0), 255) / 255.0;
-	*g = fmin(fmax(green, 0), 255) / 255.0;
-	*b = fmin(fmax(blue, 0), 255) / 255.0;
-}
+ * until the schedule next changes, like on phones. The colour and the
+ * schedule arithmetic are nightlight_math.h, where the tests reach them. */
 
 static bool scheduled_on(struct ts_server *server) {
-	const char *mode = server->config.night_light;
-	if (strcmp(mode, "always") == 0) {
-		return true;
-	}
-	if (strcmp(mode, "scheduled") != 0) {
-		return false;
-	}
 	time_t now = time(NULL);
 	struct tm tm;
 	localtime_r(&now, &tm);
 	int minute = tm.tm_hour * 60 + tm.tm_min;
-	int from = server->config.night_from, to = server->config.night_to;
-	if (from == to) {
-		return false;
-	}
-	if (from < to) {
-		return minute >= from && minute < to;
-	}
-	return minute >= from || minute < to; /* across midnight */
+	return night_light_on_at(server->config.night_light, server->config.night_from,
+		server->config.night_to, minute);
 }
 
 void night_light_apply_output(struct ts_output *output) {

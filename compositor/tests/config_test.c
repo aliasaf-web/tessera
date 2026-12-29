@@ -5,9 +5,12 @@
  * are not values: a scale of 8, of 99, of 0.1 and of nan. Every one of them
  * has to come out as 0 ("work it out"), because the only writer that is not a
  * person typing is the shell, and it writes from a list. */
+#define _POSIX_C_SOURCE 200809L
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "../src/config.h"
 
 static int failures;
@@ -17,6 +20,31 @@ static void check(int ok, const char *what) {
 		printf("FAIL: %s\n", what);
 		failures++;
 	}
+}
+
+/* Reads one setting line from a file of its own and returns the gaps it
+ * leaves: several gaps values cannot share one sample file, because the
+ * last one written is the one kept. */
+static int gaps_in(const char *line) {
+	char path[] = "/tmp/tessera-config-test-XXXXXX";
+	int fd = mkstemp(path);
+	if (fd < 0) {
+		return -99;
+	}
+	FILE *f = fdopen(fd, "w");
+	if (f == NULL) {
+		close(fd);
+		unlink(path);
+		return -99;
+	}
+	fputs(line, f);
+	fclose(f);
+	struct ts_config c;
+	config_defaults(&c);
+	config_read_file(&c, path);
+	config_limit(&c);
+	unlink(path);
+	return c.gaps;
 }
 
 static const struct ts_display_config *display(const struct ts_config *c, const char *name) {
@@ -45,6 +73,41 @@ int main(int argc, char **argv) {
 	check(!c.gestures, "false");
 	check(fabs(c.scale - 1.25) < 1e-9, "scale");
 	check(c.gaps == 12, "gaps");
+	/* The gaps table the shell mirrors (main.py gaps_for_config): unset,
+	 * empty, not a number and negative are all -1, "follow layout_size";
+	 * a written 0 stays 0, and more than 64 is 64. */
+	check(gaps_in("gaps=\n") == -1, "gaps empty means auto");
+	check(gaps_in("gaps=auto\n") == -1, "gaps not a number means auto, not 0");
+	check(gaps_in("gaps=12abc\n") == -1, "gaps with trailing junk means auto");
+	check(gaps_in("gaps=-1\n") == -1, "gaps -1 means auto");
+	check(gaps_in("gaps=-5\n") == -1, "gaps negative means auto");
+	check(gaps_in("gaps=0\n") == 0, "gaps written 0 stays 0");
+	check(gaps_in("gaps=200\n") == 64, "gaps over 64 is clamped to 64");
+	check(gaps_in("theme=dark\n") == -1, "gaps unset means auto");
+
+	/* A line longer than the buffer is skipped whole: its tail must not be
+	 * read back as a setting of its own. Here the tail would be a perfectly
+	 * good gaps=3 if the rest of the line were left in the file. */
+	{
+		char content[1200];
+		memset(content, 'a', 1023);
+		strcpy(content + 1023, "gaps=3\ntheme=light\n");
+		char path[] = "/tmp/tessera-config-test-XXXXXX";
+		int fd = mkstemp(path);
+		check(fd >= 0, "long line temp file");
+		if (fd >= 0) {
+			FILE *f = fdopen(fd, "w");
+			fputs(content, f);
+			fclose(f);
+			struct ts_config over;
+			config_defaults(&over);
+			config_read_file(&over, path);
+			config_limit(&over);
+			unlink(path);
+			check(over.gaps == -1, "the tail of an over-long line is not a setting");
+			check(strcmp(over.theme, "light") == 0, "the line after an over-long one is read");
+		}
+	}
 	check(c.night_from == 21 * 60 + 30, "time");
 	check(c.idle_lock_minutes == 5, "an unset value keeps its default");
 

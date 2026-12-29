@@ -47,17 +47,28 @@ def socket_path():
 
 
 def send(*words):
-    """Send one command and return the reply (or None if it failed)."""
+    """Send one command and return the reply (or None if it failed).
+
+    This blocks the calling (interface) thread, so its wait is kept short:
+    on a local socket the answer comes at once, and a second is generous
+    even on a loaded machine, where two seconds of a frozen bar is two
+    seconds in which Lock and Log out appear to do nothing."""
     line = " ".join(str(w) for w in words) + "\n"
     path = socket_path()
     if path is None:
         return None
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.settimeout(2)
+            s.settimeout(1)
             s.connect(path)
             s.sendall(line.encode())
-            reply = s.makefile().readline()
+            data = b""
+            while b"\n" not in data and len(data) <= 1024 * 1024:
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+            reply = data.split(b"\n", 1)[0] if data else b""
             return json.loads(reply) if reply else None
     except (OSError, ValueError):
         return None
@@ -88,6 +99,20 @@ class EventStream:
         self.cancellable = None
         self._connect()
 
+    def _drop_connection(self):
+        """Lets go of a dead connection, so nothing is left holding the
+        socket (or pointing at it) while the retry thinks it is fresh."""
+        if self.cancellable is not None:
+            self.cancellable.cancel()
+            self.cancellable = None
+        conn, self.conn = self.conn, None
+        self.stream = None
+        if conn is not None:
+            try:
+                conn.close()
+            except GLib.Error:
+                pass
+
     def _connect(self):
         path = socket_path()
         if path is None:
@@ -95,14 +120,23 @@ class EventStream:
         client = Gio.SocketClient()
         address = Gio.UnixSocketAddress.new(path)
         try:
-            self.conn = client.connect(address, None)
+            conn = client.connect(address, None)
         except GLib.Error:
             GLib.timeout_add_seconds(1, self._retry)
             return
+        self.conn = conn
+        try:
+            # A desktop that accepted and died before reading breaks this
+            # write. It must be a retry like any other miss: left uncaught
+            # it killed the retry timer itself, on_lost never fired, and
+            # the bar stayed as the screenless ghost described above.
+            conn.get_output_stream().write_all(b"subscribe\n", None)
+        except GLib.Error:
+            self._drop_connection()
+            GLib.timeout_add_seconds(1, self._retry)
+            return
         self.misses = 0
-        out = self.conn.get_output_stream()
-        out.write_all(b"subscribe\n", None)
-        self.stream = Gio.DataInputStream.new(self.conn.get_input_stream())
+        self.stream = Gio.DataInputStream.new(conn.get_input_stream())
         self.cancellable = Gio.Cancellable()
         self._read()
 
@@ -119,7 +153,8 @@ class EventStream:
         return False
 
     def _read(self):
-        self.stream.read_line_async(GLib.PRIORITY_DEFAULT, self.cancellable, self._on_line)
+        if self.stream is not None:
+            self.stream.read_line_async(GLib.PRIORITY_DEFAULT, self.cancellable, self._on_line)
 
     def _on_line(self, stream, result):
         try:
@@ -127,7 +162,7 @@ class EventStream:
         except GLib.Error:
             line = None
         if line is None:
-            self.conn = None
+            self._drop_connection()
             GLib.timeout_add_seconds(1, self._retry)
             return
         self.misses = 0

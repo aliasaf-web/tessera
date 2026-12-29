@@ -7,9 +7,13 @@ import os
 import pathlib
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+import types
 import unittest
 from unittest import mock
 
@@ -37,6 +41,15 @@ except (ImportError, ValueError) as missing:
 def needs_gtk(test):
     """Skips a test that reaches through the GTK bindings, naming why."""
     return unittest.skipUnless(GTK is None, f"no GTK bindings on this machine ({GTK})")(test)
+
+
+def shell_module(name):
+    """Imports a shell module a test needs, skipping (with the reason) when
+    its bindings - the layer-shell ones especially - are not installed."""
+    try:
+        return __import__(f"tessera_shell.{name}", fromlist=[name])
+    except (ImportError, ValueError) as missing:
+        raise unittest.SkipTest(f"no bindings for tessera_shell.{name} ({missing})") from missing
 
 
 @needs_gtk
@@ -155,6 +168,17 @@ class ConfigFile(unittest.TestCase):
 
     def test_missing_file(self):
         self.assertEqual(theme.read_config_file("/nonexistent/tessera/config", {}), {})
+
+    def test_an_overlong_line_is_skipped_whole(self):
+        """The window manager's reader has a 1024-byte buffer and skips a
+        line too long for it whole (config_test.c checks the same shape):
+        its tail must not be read as a setting of its own here either."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "config"
+            path.write_text("a" * 1023 + "gaps=3\ntheme=light\n", encoding="utf-8")
+            values = theme.read_config_file(path, {})
+        self.assertNotIn("gaps", values)
+        self.assertEqual(values["theme"], "light")
 
     def test_quoting_and_limits(self):
         """The value goes in so that both readers give it back unchanged:
@@ -562,6 +586,536 @@ class Dates(unittest.TestCase):
             text = clock.date_text(with_year=with_year)
             self.assertNotIn("%", text, text)
             self.assertGreaterEqual(len(text.split()), 3, text)
+
+
+@needs_gtk
+class GapsAndMetrics(unittest.TestCase):
+    """The gaps table, and the bar sizes built on it.
+
+    The window manager's half of this table is checked in
+    compositor/tests/config_test.c. The two must agree: with gaps=-1 the
+    window manager followed layout_size while the shell clamped the same
+    value to 0, so the bar sat at a different margin from the gap between
+    windows. Each side is checked against the table here and there."""
+
+    def test_the_gaps_table(self):
+        gaps_for_config = shell_module("main").gaps_for_config
+        for cfg, compact in (({}, False), ({"gaps": ""}, False), ({"gaps": "auto"}, False),
+                             ({"gaps": "-1"}, False), ({"gaps": "-5"}, False),
+                             ({"gaps": "abc"}, False), ({"gaps": "12abc"}, False)):
+            self.assertEqual(gaps_for_config(cfg, compact), 14, cfg)
+            self.assertEqual(gaps_for_config(cfg, True), 8, cfg)
+        self.assertEqual(gaps_for_config({"gaps": "0"}, False), 0)
+        self.assertEqual(gaps_for_config({"gaps": "12"}, False), 12)
+        self.assertEqual(gaps_for_config({"gaps": "200"}, False), 64)
+
+    def metrics(self, cfg, height):
+        shell = shell_module("main").Shell.__new__(shell_module("main").Shell)
+        shell.cfg = cfg
+        monitor = types.SimpleNamespace(
+            get_geometry=lambda: types.SimpleNamespace(height=height))
+        return shell.metrics(monitor)
+
+    def test_metrics_follow_the_table(self):
+        got = self.metrics({"gaps": "-1", "layout_size": "comfortable"}, 1080)
+        self.assertEqual((got["gaps"], got["compact"], got["bar"], got["margin"]),
+                         (14, False, 44, 12))
+        got = self.metrics({"gaps": "0"}, 1080)
+        self.assertEqual(got["gaps"], 0)
+        got = self.metrics({}, 700)
+        self.assertEqual((got["gaps"], got["compact"], got["bar"], got["margin"]),
+                         (8, True, 36, 8))
+        got = self.metrics({"layout_size": "compact"}, 1080)
+        self.assertTrue(got["compact"])
+        got = self.metrics({"layout_size": "comfortable"}, 700)
+        self.assertFalse(got["compact"])
+
+
+@needs_gtk
+class IpcSend(unittest.TestCase):
+    """A command to the desktop and back, against a socket that only just
+    behaves like one: send() waits on the interface thread, so a desktop
+    that never answers must not be able to hold it hostage."""
+
+    def serve_once(self, reply):
+        runtime = tempfile.mkdtemp(prefix="tessera-ipc-send-")
+        self.addCleanup(shutil.rmtree, runtime, True)
+        path = os.path.join(runtime, "tessera-wayland-0.sock")
+        heard = []
+
+        def serve():
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+                server.bind(path)
+                server.listen(1)
+                conn, _addr = server.accept()
+                with conn:
+                    heard.append(conn.recv(4096))
+                    if reply is not None:
+                        conn.sendall(reply)
+                    else:
+                        time.sleep(3)
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        env = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime,
+                                           "WAYLAND_DISPLAY": "wayland-0"})
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("TESSERA_SOCK", None)
+        return heard, thread
+
+    def test_a_reply_comes_back(self):
+        heard, thread = self.serve_once(b'{"ok":true}\n')
+        self.assertEqual(ipc.send("lock"), {"ok": True})
+        thread.join(timeout=5)
+        self.assertEqual(heard, [b"lock\n"])
+
+    def test_no_answer_means_none_not_a_freeze(self):
+        _heard, _thread = self.serve_once(None)
+        started = time.monotonic()
+        self.assertIsNone(ipc.send("lock"))
+        self.assertLess(time.monotonic() - started, 2.5,
+                        "send() waited on a desktop that never answered")
+
+
+@needs_gtk
+class EventStreamWhenTheDesktopDiesAtOnce(unittest.TestCase):
+    """A desktop that accepts the connection and dies before reading the
+    subscribe line must be a retry like any other miss - the failing write
+    used to escape _connect, kill the retry timer, and leave the shell
+    running screenless (see AShellWithoutItsDesktop)."""
+
+    def test_it_gives_up_when_every_answer_is_a_hangup(self):
+        runtime = tempfile.mkdtemp(prefix="tessera-ipc-race-")
+        self.addCleanup(shutil.rmtree, runtime, True)
+        path = os.path.join(runtime, "tessera-wayland-0.sock")
+        stop = threading.Event()
+        self.addCleanup(stop.set)
+
+        def serve():
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+                server.settimeout(0.2)
+                server.bind(path)
+                server.listen(8)
+                while not stop.is_set():
+                    try:
+                        conn, _addr = server.accept()
+                    except socket.timeout:
+                        continue
+                    conn.close()  # gone before anything is read
+
+        threading.Thread(target=serve, daemon=True).start()
+        for _ in range(100):
+            if os.path.exists(path):
+                break
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(path), "the hanging-up server never bound")
+        env = mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": runtime,
+                                           "WAYLAND_DISPLAY": "wayland-0"})
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("TESSERA_SOCK", None)
+
+        lost = []
+        loop = GLib.MainLoop()
+
+        def gone():
+            lost.append(True)
+            loop.quit()
+            return False
+
+        ipc.EventStream(lambda event: None, on_lost=gone, give_up_after=2)
+        GLib.timeout_add_seconds(30, loop.quit)
+        loop.run()
+        self.assertTrue(lost, "the shell kept retrying a desktop that only hangs up")
+
+
+@needs_gtk
+class ServicesPure(unittest.TestCase):
+    """The parts of services.py that are arithmetic and flags: battery time,
+    whether a network needs a password, and which wireless icon a signal
+    earns. None of them needs a machine on the other end."""
+
+    def setUp(self):
+        self.services = shell_module("services")
+
+    def test_battery_time_is_said_simply(self):
+        cases = {0: "0 min", 59: "0 min", 60: "1 min", 3599: "59 min",
+                 3600: "1 h", 3660: "1 h 1 min", 7200: "2 h", 7320: "2 h 2 min"}
+        for seconds, expected in cases.items():
+            self.assertEqual(self.services.format_duration(seconds), expected, seconds)
+
+    def test_open_and_enhanced_open_networks_need_no_password(self):
+        s = self.services
+        self.assertFalse(s.needs_password(0, 0, 0))
+        self.assertTrue(s.needs_password(s.AP_FLAGS_PRIVACY, 0, 0))
+        self.assertTrue(s.needs_password(s.AP_FLAGS_PRIVACY, s.KEY_MGMT_PSK, 0))
+        self.assertTrue(s.needs_password(s.AP_FLAGS_PRIVACY, 0, s.KEY_MGMT_SAE))
+        # Enhanced Open: encrypted, with nobody's password to type.
+        self.assertFalse(s.needs_password(s.AP_FLAGS_PRIVACY, s.KEY_MGMT_OWE, 0))
+        self.assertFalse(s.needs_password(s.AP_FLAGS_PRIVACY, s.KEY_MGMT_OWE_TM, 0))
+        # ...unless a real key management is also offered.
+        self.assertTrue(s.needs_password(s.AP_FLAGS_PRIVACY,
+                                         s.KEY_MGMT_OWE | s.KEY_MGMT_PSK, 0))
+
+    def test_a_network_name_that_is_not_utf8_still_reads(self):
+        self.assertEqual(self.services._ssid_text(b"Home"), "Home")
+        broken = self.services._ssid_text(b"\xff\xfe")
+        self.assertEqual(broken, chr(0xFFFD) * 2)
+
+    def test_the_wireless_icon_follows_the_signal(self):
+        icon = self.services.signal_icon
+        weak = "network-wireless-signal-weak-symbolic"
+        ok = "network-wireless-signal-ok-symbolic"
+        good = "network-wireless-signal-good-symbolic"
+        excellent = "network-wireless-signal-excellent-symbolic"
+        for signal, expected in ((0, weak), (24, weak), (25, ok), (49, ok),
+                                 (50, good), (74, good), (75, excellent), (100, excellent)):
+            self.assertEqual(icon(signal), expected, signal)
+
+
+@needs_gtk
+class SwitcherAppLookup(unittest.TestCase):
+    """Finding the app a window belongs to, for the switcher's icon.
+
+    The direct lookup by desktop id, the fall back to scanning every app
+    comparing startup class and id, and the cache that keeps the scan to
+    once per app id - including for an app that turns out not to exist."""
+
+    def setUp(self):
+        self.switcher = shell_module("switcher")
+        self.saved_cache = dict(self.switcher._app_cache)
+        self.switcher._app_cache.clear()
+
+    def tearDown(self):
+        self.switcher._app_cache.clear()
+        self.switcher._app_cache.update(self.saved_cache)
+
+    def test_no_app_id_means_no_app(self):
+        self.assertIsNone(self.switcher.app_for_window(""))
+        self.assertIsNone(self.switcher.app_for_window(None))
+
+    def test_the_direct_lookup_is_cached(self):
+        found = object()
+        new = mock.Mock(return_value=found)
+        with mock.patch.object(self.switcher.Gio.DesktopAppInfo, "new", new):
+            self.assertIs(self.switcher.app_for_window("org.example.App"), found)
+            self.assertIs(self.switcher.app_for_window("org.example.App"), found)
+        new.assert_called_once_with("org.example.App.desktop")
+
+    def test_the_scan_matches_class_and_id_without_case(self):
+        class FakeDesktop:
+            """Stands in for Gio.DesktopAppInfo: app_for_window checks
+            isinstance() against it, and looks a desktop file up by name."""
+
+            def __init__(self, desktop_id, wm_class):
+                self._id, self._wm = desktop_id, wm_class
+
+            @staticmethod
+            def new(_desktop_id):
+                raise TypeError("no such desktop file")
+
+            def get_id(self):
+                return self._id
+
+            def get_startup_wm_class(self):
+                return self._wm
+
+        apps = [FakeDesktop("other.desktop", "other"),
+                FakeDesktop("org.example.Thing.desktop", "something"),
+                FakeDesktop("unrelated.desktop", "example")]
+        fake_gio = mock.Mock()
+        fake_gio.DesktopAppInfo = FakeDesktop
+        fake_gio.AppInfo.get_all.return_value = apps
+        with mock.patch.object(self.switcher, "Gio", fake_gio):
+            self.assertIs(self.switcher.app_for_window("EXAMPLE"), apps[2])
+            self.assertIs(self.switcher.app_for_window("thing"), apps[1])
+            self.assertIsNone(self.switcher.app_for_window("missing"))
+            calls = fake_gio.AppInfo.get_all.call_count
+            self.assertIsNone(self.switcher.app_for_window("missing"))
+            self.assertEqual(fake_gio.AppInfo.get_all.call_count, calls,
+                             "a miss is cached too, or every Alt+Tab rescans")
+
+
+@needs_gtk
+class HelpStateDir(unittest.TestCase):
+    """Where the help screen remembers being shown once."""
+
+    def test_state_home_wins(self):
+        help_module = shell_module("help")
+        with mock.patch.dict(os.environ, {"XDG_STATE_HOME": "/some/state"}):
+            self.assertEqual(help_module.state_dir(), "/some/state/tessera")
+
+    def test_home_is_the_fallback(self):
+        help_module = shell_module("help")
+        with mock.patch.dict(os.environ, {"HOME": "/home/tester"}):
+            os.environ.pop("XDG_STATE_HOME", None)
+            self.assertEqual(help_module.state_dir(),
+                             "/home/tester/.local/state/tessera")
+
+
+@needs_gtk
+class LauncherDisplayName(unittest.TestCase):
+    """The name at the foot of the launcher, from the passwd entry."""
+
+    def name_for(self, gecos, pw_name="jane", uid_error=False):
+        launcher = shell_module("launcher")
+        entry = types.SimpleNamespace(pw_gecos=gecos, pw_name=pw_name)
+        getpwuid = mock.Mock(side_effect=KeyError) if uid_error \
+            else mock.Mock(return_value=entry)
+        with mock.patch.object(launcher.pwd, "getpwuid", getpwuid):
+            return launcher.display_name()
+
+    def test_the_gecos_name_up_to_the_first_comma(self):
+        self.assertEqual(self.name_for("Jane Doe,Flat 2,555"), "Jane Doe")
+
+    def test_no_gecos_means_the_login_name(self):
+        self.assertEqual(self.name_for(""), "jane")
+        self.assertEqual(self.name_for(",,,"), "jane")
+
+    def test_no_passwd_entry_means_the_user_variable(self):
+        with mock.patch.dict(os.environ, {"USER": "fallback"}):
+            self.assertEqual(self.name_for("", uid_error=True), "fallback")
+
+
+@needs_gtk
+class LayerClear(unittest.TestCase):
+    """Emptying a box: every child goes, in order, and nothing else."""
+
+    def test_clear_removes_every_child(self):
+        layer = shell_module("layer")
+
+        class Child:
+            def __init__(self, name):
+                self.name, self.next = name, None
+
+            def get_next_sibling(self):
+                return self.next
+
+        class Box:
+            def __init__(self, children):
+                self.children = list(children)
+                for first, second in zip(self.children, self.children[1:]):
+                    first.next = second
+
+            def get_first_child(self):
+                return self.children[0] if self.children else None
+
+            def remove(self, child):
+                self.children.remove(child)
+
+        box = Box([Child("a"), Child("b"), Child("c")])
+        layer.clear(box)
+        self.assertEqual(box.children, [])
+        layer.clear(box)  # and an empty box stays empty, without complaint
+
+
+@needs_gtk
+class BarLogic(unittest.TestCase):
+    """The bar's scrolling, its clock's next minute, the bell, and which
+    screen's workspaces a bar is showing - checked with the widgets mocked,
+    so none of it needs a display."""
+
+    def bar(self):
+        return shell_module("bar").Bar.__new__(shell_module("bar").Bar)
+
+    def test_the_clock_waits_for_the_next_minute(self):
+        bar = shell_module("bar")
+        for sec, expected in ((0, 60), (30, 30), (59, 1)):
+            moment = types.SimpleNamespace(tm_sec=sec)
+            with mock.patch.object(bar.time, "localtime", return_value=moment):
+                self.assertEqual(bar.Bar._seconds_to_minute(), expected, sec)
+
+    def test_scrolling_sends_one_workspace_change_per_flick(self):
+        bar = self.bar()
+        bar._scroll_ready, bar._scroll_total = True, 0.0
+        bar._send_workspace = mock.Mock()
+        with mock.patch.object(shell_module("bar").GLib, "timeout_add", return_value=1):
+            self.assertTrue(bar._on_scroll(None, 0, 0.6))
+            bar._send_workspace.assert_not_called()
+            self.assertTrue(bar._on_scroll(None, 0, 0.6))
+            bar._send_workspace.assert_called_once_with("next")
+            # still cooling down: the rest of the flick goes nowhere
+            bar._on_scroll(None, 0, 5.0)
+            bar._send_workspace.assert_called_once_with("next")
+            self.assertFalse(bar._scroll_cooldown())
+            bar._on_scroll(None, -1.2, 0)
+            bar._send_workspace.assert_called_with("prev")
+
+    def notify_case(self, count, dnd):
+        bar = self.bar()
+        bar.notif_icon = mock.Mock()
+        bar.shell = types.SimpleNamespace(
+            notifications=types.SimpleNamespace(unseen_count=count, dnd=dnd))
+        bar.update_notifications()
+        return bar.notif_icon
+
+    def test_the_bell_says_how_many_and_why(self):
+        icon = self.notify_case(0, False)
+        icon.set_visible.assert_called_once_with(False)
+        icon.set_from_icon_name.assert_not_called()
+
+        icon = self.notify_case(2, False)
+        icon.set_from_icon_name.assert_called_once_with(
+            "preferences-system-notifications-symbolic")
+        icon.set_tooltip_text.assert_called_once_with("2 new notifications")
+        icon.set_visible.assert_called_once_with(True)
+
+        icon = self.notify_case(1, True)
+        icon.set_from_icon_name.assert_called_once_with("notifications-disabled-symbolic")
+        icon.set_tooltip_text.assert_called_once_with(
+            "Do not disturb is on, 1 new notification")
+
+        icon = self.notify_case(0, True)
+        icon.set_tooltip_text.assert_called_once_with("Do not disturb is on")
+        icon.set_visible.assert_called_once_with(True)
+
+    def test_a_bar_shows_its_own_screens_state(self):
+        bar = self.bar()
+        bar.monitor = types.SimpleNamespace(get_connector=lambda: "HDMI-A-1")
+        own = {"name": "HDMI-A-1", "workspace": 3}
+        state = {"workspace": 1, "outputs": [{"name": "DP-1", "workspace": 2}, own]}
+        self.assertIs(bar._own_screen(state), own)
+        bar.monitor = types.SimpleNamespace(get_connector=lambda: "eDP-1")
+        self.assertIs(bar._own_screen(state), state)
+
+
+@needs_gtk
+class OsdLogic(unittest.TestCase):
+    """The pop-up's level is clamped, a message replaces the level, and it
+    hides itself when its timer goes."""
+
+    def osd(self):
+        module = shell_module("osd")
+        osd = module.Osd.__new__(module.Osd)
+        osd.icon, osd.level, osd.text, osd.window = (mock.Mock() for _ in range(4))
+        osd.timer = None
+        return module, osd
+
+    def test_show_clamps_the_level(self):
+        module, osd = self.osd()
+        with mock.patch.object(module.Osd, "_present") as present:
+            osd.show("vol", 0.4)
+            osd.show("vol", 1.7)
+            osd.show("vol", -0.5)
+        values = [call.args[0] for call in osd.level.set_value.call_args_list]
+        self.assertEqual(values, [0.4, 1.0, 0.0])
+        self.assertEqual(present.call_count, 3)
+
+    def test_a_message_takes_the_levels_place(self):
+        module, osd = self.osd()
+        with mock.patch.object(module, "set_monitor"), \
+                mock.patch.object(module.GLib, "timeout_add", return_value=42):
+            osd._present("vol", "Muted", None)
+        osd.text.set_label.assert_called_once_with("Muted")
+        osd.text.set_visible.assert_called_once_with(True)
+        osd.level.set_visible.assert_called_once_with(False)
+        osd.window.present.assert_called_once_with()
+        self.assertEqual(osd.timer, 42)
+
+        with mock.patch.object(module, "set_monitor"), \
+                mock.patch.object(module.GLib, "timeout_add", return_value=43), \
+                mock.patch.object(module.GLib, "source_remove") as remove:
+            osd._present("vol", "", None)
+        remove.assert_called_once_with(42)
+        osd.level.set_visible.assert_called_with(True)
+
+    def test_hiding_clears_the_timer(self):
+        _module, osd = self.osd()
+        osd.timer = 42
+        self.assertFalse(osd._hide())
+        self.assertIsNone(osd.timer)
+        osd.window.set_visible.assert_called_once_with(False)
+
+
+@needs_gtk
+class QuickSettingsActions(unittest.TestCase):
+    """The panel's toggles do the one thing each, and nothing when the
+    thing they would toggle is not there."""
+
+    def panel(self):
+        module = shell_module("quicksettings")
+        panel = module.QuickSettings.__new__(module.QuickSettings)
+        panel.shell = types.SimpleNamespace(
+            network=types.SimpleNamespace(has_wifi=True, wifi_enabled=True,
+                                          set_enabled=mock.Mock(), set_list_wanted=mock.Mock(),
+                                          rescan=mock.Mock()),
+            bluetooth=types.SimpleNamespace(available=True, powered=False,
+                                            set_powered=mock.Mock(), discovering=False,
+                                            set_discovering=mock.Mock()),
+            notifications=types.SimpleNamespace(dnd=False, set_dnd=mock.Mock()),
+            theme=types.SimpleNamespace(dark=True),
+            state={}, screenshot=mock.Mock(), open_settings=mock.Mock())
+        panel.hide = mock.Mock()
+        panel.update_theme = mock.Mock()
+        panel.update_bluetooth = mock.Mock()
+        return module, panel
+
+    def test_wifi_toggle_needs_wifi(self):
+        _module, panel = self.panel()
+        panel.toggle_wifi()
+        panel.shell.network.set_enabled.assert_called_once_with(False)
+        panel.shell.network.has_wifi = False
+        panel.shell.network.set_enabled.reset_mock()
+        panel.toggle_wifi()
+        panel.shell.network.set_enabled.assert_not_called()
+
+    def test_bluetooth_toggle_needs_bluetooth(self):
+        _module, panel = self.panel()
+        panel.toggle_bluetooth()
+        panel.shell.bluetooth.set_powered.assert_called_once_with(True)
+        panel.shell.bluetooth.available = False
+        panel.shell.bluetooth.set_powered.reset_mock()
+        panel.toggle_bluetooth()
+        panel.shell.bluetooth.set_powered.assert_not_called()
+
+    def test_dark_and_night_go_through_the_config_and_the_socket(self):
+        module, panel = self.panel()
+        with mock.patch.object(module, "write_config_value") as write, \
+                mock.patch.object(module.ipc, "send") as send:
+            panel.toggle_dark()
+            write.assert_called_once_with("theme", "light")
+            send.assert_called_once_with("reload")
+            panel.shell.theme.dark = False
+            panel.toggle_dark()
+            write.assert_called_with("theme", "dark")
+            panel.toggle_night()
+            send.assert_called_with("night-light", "toggle")
+
+    def test_lock_sleep_and_screenshots_hide_first(self):
+        module, panel = self.panel()
+        with mock.patch.object(module.ipc, "send") as send, \
+                mock.patch.object(module.services, "suspend") as suspend:
+            panel.lock()
+            send.assert_called_once_with("lock")
+            panel.sleep()
+            suspend.assert_called_once_with()
+        panel.take_screenshot()
+        panel.shell.screenshot.assert_called_once_with()
+        panel.open_settings()
+        panel.shell.open_settings.assert_called_once_with()
+        self.assertEqual(panel.hide.call_count, 4)
+
+    def test_opening_wifi_page_asks_for_a_scan(self):
+        _module, panel = self.panel()
+        panel.stack = mock.Mock()
+        panel.open_page("wifi")
+        panel.stack.set_visible_child_name.assert_called_once_with("wifi")
+        panel.shell.network.set_list_wanted.assert_called_once_with(True)
+        panel.shell.network.rescan.assert_called_once_with()
+        panel.open_page("main")
+        panel.shell.network.set_list_wanted.assert_called_with(False)
+
+
+@needs_gtk
+class NotificationHints(unittest.TestCase):
+    """A malformed image hint is no icon, not an exception out of Notify."""
+
+    def test_bad_hints_give_no_picture(self):
+        module = shell_module("notifications")
+        self.assertIsNone(module.pixbuf_from_hint(None))
+        self.assertIsNone(module.pixbuf_from_hint((1, 2, 3)))
+        self.assertIsNone(module.pixbuf_from_hint("not a hint"))
 
 
 class Readme(unittest.TestCase):

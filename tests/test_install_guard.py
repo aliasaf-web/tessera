@@ -324,27 +324,39 @@ class BuildFolder(unittest.TestCase):
     def test_a_folder_made_before_ccache_is_told_to_look_again(self):
         """Meson decides once, when the folder is made. Without this, someone
         who has been using Tessera for months would install ccache and see no
-        difference at all."""
+        difference at all. The build type is asked for in the same breath,
+        because a folder made by an older installer is still "release"."""
         self.existing_build("rule cc\n  command = cc -o $out -c $in\n")
         code, calls, out = self.run_it(ccache="yes")
         self.assertEqual(code, 0, out)
         lines = calls.strip().splitlines()
         self.assertTrue(lines[0].startswith("meson setup --reconfigure "), calls)
         self.assertIn(str(self.build), lines[0], calls)
-        self.assertTrue(lines[1].startswith("ninja -C "), calls)
+        self.assertTrue(lines[1].startswith("meson setup --reconfigure "), calls)
+        self.assertIn("--buildtype=debugoptimized", lines[1], calls)
+        self.assertTrue(lines[2].startswith("ninja -C "), calls)
 
-    def test_a_folder_that_already_uses_ccache_is_left_alone(self):
+    def test_a_folder_that_already_uses_ccache_is_not_reconfigured_for_it(self):
+        """Looking for ccache again is only for folders made before it was
+        installed. The build type is still asked for on every update, so a
+        folder made by an older installer moves off "release" at once
+        rather than keeping a build type no test has ever run."""
         self.existing_build("rule cc\n  command = /usr/bin/ccache cc -o $out -c $in\n")
         code, calls, out = self.run_it(ccache="yes")
         self.assertEqual(code, 0, out)
-        self.assertNotIn("meson", calls, calls)
-        self.assertIn("ninja -C ", calls)
+        lines = calls.strip().splitlines()
+        self.assertEqual(len([line for line in lines if line.startswith("meson ")]), 1, calls)
+        self.assertIn("--buildtype=debugoptimized", lines[0], calls)
+        self.assertTrue(lines[1].startswith("ninja -C "), calls)
 
-    def test_without_ccache_nothing_is_reconfigured(self):
+    def test_without_ccache_only_the_buildtype_is_asked_for(self):
         self.existing_build("rule cc\n  command = cc -o $out -c $in\n")
         code, calls, out = self.run_it(ccache="no")
         self.assertEqual(code, 0, out)
-        self.assertNotIn("meson", calls, calls)
+        lines = calls.strip().splitlines()
+        self.assertEqual(len([line for line in lines if line.startswith("meson ")]), 1, calls)
+        self.assertIn("--buildtype=debugoptimized", lines[0], calls)
+        self.assertTrue(lines[1].startswith("ninja -C "), calls)
 
     def test_a_first_install_creates_the_folder_with_the_prefix(self):
         """The install path is unchanged by any of this: no folder yet means
@@ -354,7 +366,8 @@ class BuildFolder(unittest.TestCase):
         lines = calls.strip().splitlines()
         self.assertTrue(lines[0].startswith("meson setup "), calls)
         self.assertIn("--prefix=/usr/local", lines[0])
-        self.assertIn("--buildtype=release", lines[0])
+        # The build type CI runs, not release: what ships is what was tested.
+        self.assertIn("--buildtype=debugoptimized", lines[0])
         self.assertTrue(lines[1].startswith("ninja -C "), calls)
 
 
