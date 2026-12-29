@@ -136,8 +136,27 @@ class Updating(unittest.TestCase):
         code, out = self.run_update()
         self.assertEqual(code, 1, out)
         self.assertIn("uncommitted changes", out)
+        # The message names the changed file and the command that puts it
+        # back, so a person can fix this without knowing git status.
+        self.assertIn("VERSION", out)
+        self.assertIn("git checkout -- .", out)
         self.assertFalse(self.installed(), "the installer ran over a folder with changes in it")
         self.assertEqual((self.repo / "VERSION").read_text(encoding="utf-8").strip(), "1.7.99")
+
+    def test_staged_local_changes_are_named_with_their_fix(self):
+        """A change saved with `git add` is uncommitted too, and putting it
+        back takes one more step (unstage it first), which the message
+        spells out rather than leaving the checkout command looking like
+        it did nothing."""
+        (self.repo / "VERSION").write_text("1.7.99\n", encoding="utf-8")
+        git(self.repo, "add", "VERSION")
+        code, out = self.run_update()
+        self.assertEqual(code, 1, out)
+        self.assertIn("uncommitted changes", out)
+        self.assertIn("VERSION", out)
+        self.assertIn("git restore --staged .", out)
+        self.assertIn("git checkout -- .", out)
+        self.assertFalse(self.installed(), "the installer ran over a folder with changes in it")
 
     def test_a_detached_checkout_stops_it(self):
         """Somebody is looking at a commit, or a bisect is running. Pulling
