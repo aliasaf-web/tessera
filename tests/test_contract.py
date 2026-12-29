@@ -235,6 +235,10 @@ class Provenance(unittest.TestCase):
                       "install.sh no longer installs the provenance file beside VERSION")
         self.assertIn('install -m 644 "$SRC/VERSION" "$PREFIX/share/tessera/VERSION"',
                       self.install, "VERSION and provenance are no longer installed side by side")
+        self.assertIn('install -m 644 "$SRC/CHANGELOG.md" "$PREFIX/share/tessera/CHANGELOG.md"',
+                      self.install, "CHANGELOG.md is no longer installed beside VERSION")
+        self.assertIn('_shared() / "CHANGELOG.md"', self.package,
+                      "the shell no longer reads the changelog from beside VERSION")
         # parents[2] from shell/tessera_shell/__init__.py is share/tessera when
         # installed and the top of the source folder in a checkout, which is
         # what lets one line of code serve both.

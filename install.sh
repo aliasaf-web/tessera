@@ -312,6 +312,7 @@ sudo install -d "$PREFIX/share/tessera/shell"
 sudo rm -rf "$PREFIX/share/tessera/shell/tessera_shell"
 sudo cp -r "$SRC/shell/tessera_shell" "$PREFIX/share/tessera/shell/"
 sudo install -m 644 "$SRC/VERSION" "$PREFIX/share/tessera/VERSION"
+sudo install -m 644 "$SRC/CHANGELOG.md" "$PREFIX/share/tessera/CHANGELOG.md"
 # Left in a folder of ours first because every line of it is written by the
 # person installing, not by a program with root rights.
 PROVENANCE="$(mktemp)"

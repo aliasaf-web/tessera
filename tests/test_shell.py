@@ -52,6 +52,57 @@ def shell_module(name):
         raise unittest.SkipTest(f"no bindings for tessera_shell.{name} ({missing})") from missing
 
 
+class WhatsNewText(unittest.TestCase):
+    """The newest changelog section, tidied for a label in Settings.
+
+    The tidying lives in the package __init__ (no GTK), so it is checked
+    here without a screen: newest section only, bullets joined up,
+    markdown taken off, words kept."""
+
+    SAMPLE = """# Changelog
+
+Intro words that are not changes.
+
+## Unreleased
+
+### Added
+
+- **Scroll speed is a setting now.** `scroll_speed` multiplies scrolling
+  and continues on this line.
+- A [link](https://example.invalid/page) keeps its words.
+
+### Fixed
+
+- **Buttons answer faster.**
+
+## 1.8.0 (29 November 2026)
+
+### Removed
+
+- **Old section stays out.**
+"""
+
+    def test_the_newest_section_only_as_plain_text(self):
+        from tessera_shell import whats_new_text
+
+        text = whats_new_text(self.SAMPLE)
+        self.assertTrue(text.startswith("Unreleased"), text)
+        self.assertIn("• Scroll speed is a setting now. scroll_speed "
+                      "multiplies scrolling and continues on this line.", text)
+        self.assertIn("• A link keeps its words.", text)
+        self.assertIn("• Buttons answer faster.", text)
+        self.assertNotIn("**", text)
+        self.assertNotIn("`", text)
+        self.assertNotIn("Old section stays out", text)
+        self.assertNotIn("example.invalid", text)
+
+    def test_no_section_means_no_text(self):
+        from tessera_shell import whats_new_text
+
+        self.assertEqual(whats_new_text("# Changelog\n\nNothing here.\n"), "")
+        self.assertEqual(whats_new_text(""), "")
+
+
 @needs_gtk
 class AShellWithoutItsDesktop(unittest.TestCase):
     """The bar has to leave when the desktop it belongs to ends.
