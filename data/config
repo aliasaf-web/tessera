@@ -21,6 +21,8 @@ layout_size=auto
 # Space between windows in pixels; leave unset to follow layout_size.
 # Unset, empty, negative or not-a-number all follow layout_size too.
 # gaps=14
+# How round window corners are, in pixels; 0 is square.
+corner_radius=6
 animations=true
 
 # Size of everything: auto, or 1, 1.25, 1.5, 1.75, 2. A screen's own size

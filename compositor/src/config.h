@@ -56,6 +56,7 @@ struct ts_config {
 	double scale;          /* 0 = automatic */
 	int gaps;              /* -1 = follow the layout size */
 	char layout_size[16];  /* auto, compact or comfortable */
+	int corner_radius;     /* window corners, in pixels; 0 is square */
 	int idle_lock_minutes;
 	int idle_screen_off_minutes;
 	char night_light[16];  /* off, scheduled or always */

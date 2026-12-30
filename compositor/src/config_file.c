@@ -353,6 +353,8 @@ void config_read_file(struct ts_config *c, const char *path) {
 			c->gaps = parse_gaps(val);
 		} else if (strcmp(key, "layout_size") == 0) {
 			copy_str(c->layout_size, sizeof(c->layout_size), val);
+		} else if (strcmp(key, "corner_radius") == 0) {
+			c->corner_radius = (int)parse_int(val);
 		} else if (strcmp(key, "idle_lock_minutes") == 0) {
 			c->idle_lock_minutes = (int)parse_int(val);
 		} else if (strcmp(key, "idle_screen_off_minutes") == 0) {
@@ -400,6 +402,7 @@ void config_defaults(struct ts_config *c) {
 	c->scale = 0;
 	c->gaps = -1;
 	copy_str(c->layout_size, sizeof(c->layout_size), "auto");
+	c->corner_radius = 6;
 	c->idle_lock_minutes = 5;
 	c->idle_screen_off_minutes = 10;
 	copy_str(c->night_light, sizeof(c->night_light), "off");
@@ -417,6 +420,13 @@ void config_limit(struct ts_config *c) {
 		c->gaps = 64;
 	} else if (c->gaps < -1) {
 		c->gaps = -1;
+	}
+	/* Corner roundness: 0 is a square window. The top of the range
+	 * keeps a typo from drawing corners wider than a title bar. */
+	if (c->corner_radius < 0) {
+		c->corner_radius = 0;
+	} else if (c->corner_radius > 20) {
+		c->corner_radius = 20;
 	}
 	/* Idle minutes are counted in minutes without input; a negative
 	 * value would mean "never" in the plan, but it is a mistake in the

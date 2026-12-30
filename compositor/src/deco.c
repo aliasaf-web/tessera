@@ -17,7 +17,6 @@
 
 #define TITLEBAR_HEIGHT 38
 #define BORDER 2
-#define RADIUS 12
 #define CLOSE_RADIUS 13
 #define CLOSE_MARGIN 8
 
@@ -29,8 +28,8 @@ int deco_border(void) {
 	return BORDER;
 }
 
-int deco_radius(void) {
-	return RADIUS;
+int deco_radius(struct ts_server *server) {
+	return server->config.corner_radius;
 }
 
 static double close_cx(int frame_w) {
@@ -203,11 +202,18 @@ struct ts_color deco_outline_color(struct ts_server *server, bool focused, bool 
 }
 
 /* Left side up, round over the top, right side down; open at the bottom so it
- * joins the outline drawn below the title bar. */
-static void rounded_top_path(cairo_t *cr, double inset, double w, double h) {
+ * joins the outline drawn below the title bar. A radius no bigger than the
+ * inset is a square top drawn straight, which also keeps every arc radius
+ * positive when the corners are square. */
+static void rounded_top_path(cairo_t *cr, double radius, double inset, double w, double h) {
 	cairo_move_to(cr, inset, h);
-	cairo_arc(cr, RADIUS, RADIUS, RADIUS - inset, M_PI, 3 * M_PI / 2);
-	cairo_arc(cr, w - RADIUS, RADIUS, RADIUS - inset, 3 * M_PI / 2, 2 * M_PI);
+	if (radius <= inset) {
+		cairo_line_to(cr, inset, inset);
+		cairo_line_to(cr, w - inset, inset);
+	} else {
+		cairo_arc(cr, radius, radius, radius - inset, M_PI, 3 * M_PI / 2);
+		cairo_arc(cr, w - radius, radius, radius - inset, 3 * M_PI / 2, 2 * M_PI);
+	}
 	cairo_line_to(cr, w - inset, h);
 }
 
@@ -225,7 +231,7 @@ struct wlr_buffer *deco_render_titlebar(struct ts_server *server, int w, double 
 	cairo_scale(cr, scale, scale);
 	cairo_set_antialias(cr, CAIRO_ANTIALIAS_BEST);
 
-	rounded_top_path(cr, 0, w, h);
+	rounded_top_path(cr, deco_radius(server), 0, w, h);
 	cairo_close_path(cr);
 	set_color(cr, t->surface);
 	cairo_fill(cr);
@@ -253,7 +259,7 @@ struct wlr_buffer *deco_render_titlebar(struct ts_server *server, int w, double 
 	int width;
 	struct ts_color outline = deco_outline_color(server, focused, floating, &width);
 	if (width > 0) {
-		rounded_top_path(cr, width / 2.0, w, h);
+		rounded_top_path(cr, deco_radius(server), width / 2.0, w, h);
 		set_color(cr, outline);
 		cairo_set_line_width(cr, width);
 		cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
@@ -290,7 +296,10 @@ static void paint_backdrop(cairo_t *cr, struct ts_server *server, struct ts_outp
 struct wlr_buffer *deco_render_corner(struct ts_server *server, int corner, double scale,
 		bool focused, struct ts_output *output, double ox, double oy) {
 	struct ts_theme *t = &server->theme;
-	int size = RADIUS;
+	int radius = deco_radius(server);
+	/* Square corners still get a one-pixel tile, which the fill below
+	 * paints over completely: invisible, and no zero-sized buffer. */
+	int size = radius > 0 ? radius : 1;
 	struct cairo_buffer *buffer = cairo_buffer_create(ceil(size * scale), ceil(size * scale));
 	if (buffer == NULL) {
 		return NULL;
@@ -306,19 +315,21 @@ struct wlr_buffer *deco_render_corner(struct ts_server *server, int corner, doub
 	paint_backdrop(cr, server, output, ox, oy, scale);
 	cairo_rectangle(cr, 0, 0, size, size);
 	cairo_new_sub_path(cr);
-	cairo_arc(cr, cx, cy, RADIUS, 0, 2 * M_PI);
+	cairo_arc(cr, cx, cy, radius, 0, 2 * M_PI);
 	cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
 	cairo_fill(cr);
 
-	if (focused) {
+	/* A round stroke needs a round to stroke: at square or near-square
+	 * corners there is no arc left worth drawing. */
+	if (radius > 2 && focused) {
 		set_color(cr, t->accent);
 		cairo_set_line_width(cr, 2);
-		cairo_arc(cr, cx, cy, RADIUS - 1, 0, 2 * M_PI);
+		cairo_arc(cr, cx, cy, radius - 1, 0, 2 * M_PI);
 		cairo_stroke(cr);
-	} else if (!t->dark) {
+	} else if (radius > 2 && !t->dark) {
 		set_color(cr, subtle_border(server));
 		cairo_set_line_width(cr, 1);
-		cairo_arc(cr, cx, cy, RADIUS - 0.5, 0, 2 * M_PI);
+		cairo_arc(cr, cx, cy, radius - 0.5, 0, 2 * M_PI);
 		cairo_stroke(cr);
 	}
 

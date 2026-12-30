@@ -70,6 +70,29 @@ static double scroll_in(const char *line) {
 	return c.scroll_speed;
 }
 
+/* The same, for the window corner radius. */
+static int radius_in(const char *line) {
+	char path[] = "/tmp/tessera-config-test-XXXXXX";
+	int fd = mkstemp(path);
+	if (fd < 0) {
+		return -99;
+	}
+	FILE *f = fdopen(fd, "w");
+	if (f == NULL) {
+		close(fd);
+		unlink(path);
+		return -99;
+	}
+	fputs(line, f);
+	fclose(f);
+	struct ts_config c;
+	config_defaults(&c);
+	config_read_file(&c, path);
+	config_limit(&c);
+	unlink(path);
+	return c.corner_radius;
+}
+
 static const struct ts_display_config *display(const struct ts_config *c, const char *name) {
 	for (int i = 0; i < c->display_count; i++) {
 		if (strcmp(c->displays[i].name, name) == 0) {
@@ -120,6 +143,17 @@ int main(int argc, char **argv) {
 	check(fabs(scroll_in("scroll_speed=nan\n") - 1.0) < 1e-9, "scroll speed nan is normal");
 	check(fabs(scroll_in("scroll_speed=99\n") - 3.0) < 1e-9, "scroll speed over the top is clamped");
 	check(fabs(scroll_in("scroll_speed=0.01\n") - 0.1) < 1e-9, "scroll speed under the bottom is clamped");
+
+	/* Corner radius: 6 by default (it was a fixed 12), 0 is square and
+	 * stays 0, and the ends clamp. Not a number reads as 0 through
+	 * parse_int, which is square - a typo someone can see and fix. */
+	check(c.corner_radius == 6, "corner radius unset in the sample is 6");
+	check(radius_in("corner_radius=0\n") == 0, "corner radius 0 is square");
+	check(radius_in("corner_radius=12\n") == 12, "corner radius as written");
+	check(radius_in("corner_radius=-4\n") == 0, "corner radius negative is clamped to square");
+	check(radius_in("corner_radius=99\n") == 20, "corner radius over the top is clamped");
+	check(radius_in("corner_radius=abc\n") == 0, "corner radius not a number is square");
+	check(radius_in("theme=dark\n") == 6, "corner radius unset means 6");
 
 	/* A line longer than the buffer is skipped whole: its tail must not be
 	 * read back as a setting of its own. Here the tail would be a perfectly
