@@ -610,7 +610,7 @@ struct wlr_buffer *deco_render_lock_part(struct ts_server *server, struct ts_out
 struct wlr_buffer *deco_buffer_from_surface(void *cairo_surface);
 int deco_titlebar_height(void);
 int deco_border(void);
-int deco_radius(void);
+int deco_radius(struct ts_server *server);
 bool deco_close_hit(int frame_w, double x, double y);
 
 /* ipc.c */

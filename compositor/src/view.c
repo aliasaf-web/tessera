@@ -293,8 +293,11 @@ void view_update_frame(struct ts_view *view) {
 	}
 	view->frame_dirty = false;
 
-	int r = deco_radius();
-	int pos[4][2] = { {0, 0}, {b.width - r, 0}, {b.width - r, b.height - r}, {0, b.height - r} };
+	/* Square corners (0) still place a one-pixel tile, matching the
+	 * one-pixel buffer deco_render_corner draws for them. */
+	int r = deco_radius(server);
+	int dr = r > 0 ? r : 1;
+	int pos[4][2] = { {0, 0}, {b.width - dr, 0}, {b.width - dr, b.height - dr}, {0, b.height - dr} };
 
 	/* Without a wallpaper the corners are shared images. With one they show
 	 * the part of it behind them, so they follow the window; while a divider
@@ -321,7 +324,7 @@ void view_update_frame(struct ts_view *view) {
 				wlr_scene_buffer_set_buffer(view->corners[i],
 					deco_shared_corner(server, i, scale, focused));
 			}
-			wlr_scene_buffer_set_dest_size(view->corners[i], r, r);
+			wlr_scene_buffer_set_dest_size(view->corners[i], dr, dr);
 		}
 		view->corner_box = b;
 		view->corners_dirty = false;

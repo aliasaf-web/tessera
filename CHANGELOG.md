@@ -39,6 +39,10 @@ git history (`git log --oneline`).
   says the battery is getting low (and about how long is left), and
   the urgent one at 10% is unchanged. Each is shown once per
   discharge, and only while running down.
+- **Window corners can be as round as you like.** Settings →
+  Appearance has a Window corners slider (Square to Round); the
+  default is half as round as corners used to be. Tessera draws every
+  window's frame, so every app follows the same choice.
 
 ### Changed
 

@@ -492,6 +492,14 @@ class SettingsWindow(Adw.ApplicationWindow):
         layout.add(self.switch("Animations", "Slide between workspaces",
                                self.flag("animations", True),
                                lambda on: self.save("animations", "true" if on else "false")))
+        try:
+            radius = int(self.cfg.get("corner_radius", "6"))
+        except ValueError:
+            radius = 6
+        layout.add(self.slider("Window corners", "How round floating windows are",
+                               0, 20, 1, max(0, min(20, radius)),
+                               lambda v: self.save("corner_radius", str(int(v))),
+                               [(0, "Square"), (20, "Round")]))
         return self.page_with(style, background, layout)
 
     def choose_picture(self):
